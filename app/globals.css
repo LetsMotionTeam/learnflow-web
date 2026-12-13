@@ -521,3 +521,70 @@ table.results {
   z-index: 1;
 }
 .flyout .home { min-height: 100%; }
+
+html:has(.site), body:has(.site) { height: auto; min-height: 100%; background: #f3f6fb; color: #101828; color-scheme: light; }
+.site { min-height: 100%; background: #f3f6fb; color: #101828; }
+.site-nav {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; align-items: center; gap: 18px;
+  padding: 14px 28px; background: rgba(243, 246, 251, 0.92);
+  border-bottom: 1px solid #e4eaf2; backdrop-filter: blur(10px);
+}
+.site-brand { display: flex; align-items: center; gap: 10px; color: #101828; font-weight: 750; text-decoration: none; }
+.site-brand img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; background: #fff; }
+.site-nav nav { display: flex; gap: 8px; margin-left: auto; }
+.site-nav nav a, .site-nav-cta {
+  text-decoration: none; color: #344054; border: 1px solid #d7dfeb; border-radius: 999px;
+  padding: 7px 12px; font-size: 14px; background: #fff;
+}
+.site-nav-cta { background: #101828; color: #fff; border-color: #101828; }
+.site-hero, .site-section { max-width: 1080px; margin: 0 auto; padding: 56px 28px; }
+.site-hero { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 36px; align-items: center; }
+.site-kicker { letter-spacing: 0.08em; text-transform: uppercase; font-size: 12px; color: #667085; margin: 0 0 10px; }
+.site h1, .site h2 { margin: 0; letter-spacing: -0.04em; line-height: 1.05; }
+.site h1 { font-size: clamp(40px, 5vw, 64px); }
+.site h1 em { font-style: normal; color: #178a3d; }
+.site h2 { font-size: clamp(28px, 3vw, 40px); margin-bottom: 12px; }
+.site-lead { font-size: 18px; line-height: 1.5; color: #475467; max-width: 46rem; }
+.site-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 14px; }
+.site-btn { display: inline-block; text-decoration: none; border-radius: 999px; padding: 12px 18px; font-weight: 700; }
+.site-btn-dark { background: #101828; color: #fff; }
+.site-btn-line { background: #fff; color: #101828; border: 1px solid #d0d5dd; }
+.site-btn-green { background: #178a3d; color: #fff; }
+.site-compat { color: #667085; font-size: 14px; }
+.site-banner, .site-video img { width: 100%; border-radius: 18px; display: block; background: #fff; }
+.site-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; padding: 0; list-style: none; }
+.site-steps li, .site-plans article, .site-faq details {
+  background: #fff; border: 1px solid #e4eaf2; border-radius: 16px; padding: 18px;
+}
+.site-steps strong, .site-steps span { display: block; }
+.site-steps span { margin-top: 8px; color: #475467; line-height: 1.45; }
+.site-split { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: center; }
+.site-pills { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; list-style: none; }
+.site-pills li { background: #fff; border: 1px solid #e4eaf2; border-radius: 999px; padding: 6px 10px; font-size: 14px; }
+.site-video { position: relative; color: #fff; text-decoration: none; }
+.site-video span {
+  position: absolute; left: 16px; bottom: 16px; background: #101828; border-radius: 999px; padding: 8px 12px; font-weight: 700;
+}
+.site-plans { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 22px; }
+.site-plan-on { border-color: #178a3d; box-shadow: 0 0 0 1px #178a3d; }
+.site-price { font-size: 42px; font-weight: 750; margin: 8px 0; letter-spacing: -0.04em; }
+.site-price span { font-size: 16px; color: #667085; font-weight: 600; }
+.site-plans ul { padding-left: 18px; color: #344054; line-height: 1.55; }
+.site-plans .site-btn { margin-top: 8px; }
+.site-faq { display: flex; flex-direction: column; gap: 10px; }
+.site-faq summary { cursor: pointer; font-weight: 700; }
+.site-faq p { color: #475467; line-height: 1.5; }
+.site-foot {
+  display: flex; align-items: center; gap: 14px; padding: 28px; border-top: 1px solid #e4eaf2;
+  max-width: 1080px; margin: 0 auto;
+}
+.site-foot img { border-radius: 50%; }
+.site-foot p { margin: 4px 0 0; color: #667085; }
+.site-foot a { margin-left: auto; color: #178a3d; }
+@media (max-width: 860px) {
+  .site-nav nav { display: none; }
+  .site-hero, .site-steps, .site-split, .site-plans { grid-template-columns: 1fr; }
+  .site-foot { flex-wrap: wrap; }
+  .site-foot a { margin-left: 0; }
+}
