@@ -1,11 +1,10 @@
 "use client";
 
 import { useAuthActions } from "@convex-dev/auth/react";
-import { ConvexHttpClient } from "convex/browser";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { anyApi } from "convex/server";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from "react";
-import { CONVEX_URL, LEARNER_ORIGIN } from "@/lib/convex-url";
+import { LEARNER_ORIGIN } from "@/lib/convex-url";
 import { loadTrialProjects, writeTrialProjects } from "@/lib/trial";
 import {
   blankProject,
@@ -34,46 +33,55 @@ export function LearnflowApp() {
   return <AuthScreen onTrial={() => setTrial(true)} />;
 }
 
+type AuthMode = "signIn" | "signUp" | "reset" | "resetCode";
+
 function AuthScreen({ onTrial }: { onTrial: () => void }) {
   const { signIn } = useAuthActions();
-  const [mode, setMode] = useState<"signIn" | "signUp">("signIn");
+  const [mode, setMode] = useState<AuthMode>("signIn");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+
+  const switchMode = (next: AuthMode) => {
+    setMode(next);
+    setError(null);
+    setNotice(null);
+    setPending(false);
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
+    setNotice(null);
+    if ((mode === "signUp" || mode === "resetCode") && password.length < 8) {
+      setError("Use at least 8 characters.");
+      return;
+    }
+    if (mode === "resetCode" && password !== confirm) {
+      setError("The two passwords do not match.");
+      return;
+    }
     setPending(true);
-    const params = {
-      email: email.trim(),
-      password,
-      ...(mode === "signUp" ? { name, flow: "signUp" } : { flow: "signIn" }),
-    };
     try {
-      await signIn("password", params);
-    } catch (err) {
-      if (!connectionLost(err)) {
-        setError(authMessage(err));
+      const result = await signIn("password", authParams(mode, { email, password, name, code }));
+      if (mode === "reset") {
+        setNotice(`We sent an 8-digit code to ${email.trim()}. It expires in 15 minutes.`);
+        setMode("resetCode");
         setPending(false);
         return;
       }
-      try {
-        await signInOverHttp(params);
-      } catch (httpErr) {
-        if (params.flow === "signUp") {
-          try {
-            await signInOverHttp({ email: params.email, password, flow: "signIn" });
-            return;
-          } catch {
-            // The account request did not finish. Show the first HTTP error below.
-          }
-        }
-        setError(authMessage(httpErr));
+      if (result?.signingIn === false) {
+        setError(mode === "resetCode" ? "That code did not reset the password. Request a new one." : "Could not sign in with that email and password.");
         setPending(false);
       }
+    } catch (err) {
+      setError(authMessage(err, mode));
+      setPending(false);
     }
   };
 
@@ -93,34 +101,78 @@ function AuthScreen({ onTrial }: { onTrial: () => void }) {
               <input value={name} onChange={(event) => setName(event.target.value)} required />
             </label>
           ) : null}
-          <label className="field">
-            Email
-            <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
-          </label>
-          <label className="field">
-            Password
-            <input
-              type="password"
-              value={password}
-              minLength={8}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-            />
-          </label>
+          {mode !== "resetCode" ? (
+            <label className="field">
+              Email
+              <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
+            </label>
+          ) : (
+            <p className="notice">{notice ?? `Enter the code sent to ${email.trim()}.`}</p>
+          )}
+          {mode === "resetCode" ? (
+            <label className="field">
+              Code
+              <input
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                value={code}
+                onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 8))}
+                required
+              />
+            </label>
+          ) : null}
+          {mode !== "reset" ? (
+            <label className="field">
+              {mode === "resetCode" ? "New password" : "Password"}
+              <input
+                type="password"
+                value={password}
+                minLength={mode === "signIn" ? undefined : 8}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+              />
+            </label>
+          ) : null}
+          {mode === "resetCode" ? (
+            <label className="field">
+              Confirm password
+              <input
+                type="password"
+                value={confirm}
+                minLength={8}
+                onChange={(event) => setConfirm(event.target.value)}
+                required
+              />
+            </label>
+          ) : null}
+          {notice && mode !== "resetCode" ? <p className="notice">{notice}</p> : null}
           {error ? <div className="error">{error}</div> : null}
           <button className="ghost" type="submit" disabled={pending}>
-            {pending ? "Please wait…" : mode === "signIn" ? "Sign in" : "Create account"}
+            {pending ? "Please wait…" : mode === "signIn" ? "Sign in" : mode === "signUp" ? "Create account" : mode === "reset" ? "Send reset code" : "Update password"}
           </button>
-          <button
-            className="quiet"
-            type="button"
-            onClick={() => {
-              setError(null);
-              setMode(mode === "signIn" ? "signUp" : "signIn");
-            }}
-          >
-            {mode === "signIn" ? "Need an account? Sign up" : "Already have an account? Sign in"}
-          </button>
+          {mode === "signIn" ? (
+            <button className="quiet" type="button" onClick={() => switchMode("reset")}>
+              Forgot password?
+            </button>
+          ) : null}
+          {mode === "signIn" || mode === "signUp" ? (
+            <button
+              className="quiet"
+              type="button"
+              onClick={() => switchMode(mode === "signIn" ? "signUp" : "signIn")}
+            >
+              {mode === "signIn" ? "Need an account? Sign up" : "Already have an account? Sign in"}
+            </button>
+          ) : (
+            <button className="quiet" type="button" onClick={() => switchMode("signIn")}>
+              Back to sign in
+            </button>
+          )}
+          {mode === "resetCode" ? (
+            <button className="quiet" type="button" onClick={() => switchMode("reset")}>
+              Send a new code
+            </button>
+          ) : null}
         </form>
       </div>
     </div>
@@ -664,31 +716,35 @@ function Inspector({
   );
 }
 
-function connectionLost(err: unknown) {
-  const message = err instanceof Error ? err.message : String(err);
-  return message.includes("Connection lost") || message.includes("in flight");
-}
-
-function authMessage(err: unknown) {
-  const message = err instanceof Error ? err.message : "Could not sign in.";
-  if (message.includes("Invalid password")) return "Use at least 8 characters.";
-  if (message.includes("Invalid credentials")) return "That email or password does not match.";
-  if (connectionLost(err)) return "The account server dropped the request. Try again, or open the studio without an account.";
-  return message;
-}
-
-async function signInOverHttp(params: Record<string, string>) {
-  const client = new ConvexHttpClient(CONVEX_URL);
-  const result = (await client.action(anyApi.auth.signIn, {
-    provider: "password",
-    params,
-  })) as { tokens?: { token: string; refreshToken: string } | null };
-  const tokens = result?.tokens;
-  if (!tokens?.token || !tokens.refreshToken) {
-    throw new Error("Could not sign in.");
+function authParams(
+  mode: AuthMode,
+  fields: { email: string; password: string; name: string; code: string },
+): Record<string, string> {
+  const email = fields.email.trim();
+  if (mode === "signUp") return { email, password: fields.password, name: fields.name, flow: "signUp" };
+  if (mode === "reset") return { email, flow: "reset" };
+  if (mode === "resetCode") {
+    return { email, code: fields.code, newPassword: fields.password, flow: "reset-verification" };
   }
-  const namespace = CONVEX_URL.replace(/[^a-zA-Z0-9]/g, "");
-  window.localStorage.setItem(`__convexAuthJWT_${namespace}`, tokens.token);
-  window.localStorage.setItem(`__convexAuthRefreshToken_${namespace}`, tokens.refreshToken);
-  window.location.reload();
+  return { email, password: fields.password, flow: "signIn" };
+}
+
+function authMessage(err: unknown, mode: AuthMode) {
+  const data = err && typeof err === "object" && "data" in err ? (err as { data?: unknown }).data : undefined;
+  const raw = typeof data === "string" ? data : err instanceof Error ? err.message : "Could not sign in.";
+  if (/already exists/i.test(raw)) return "This email already has an account. Sign in, or reset the password.";
+  if (/Incorrect password|Invalid credentials/i.test(raw)) return "That email or password does not match.";
+  if (/No account/i.test(raw)) return "No account for this email. Create one, or check the address.";
+  if (/Invalid password|at least 8/i.test(raw)) return "Use at least 8 characters.";
+  if (/Invalid code|Could not verify/i.test(raw)) return "That code is invalid or expired. Request a new one.";
+  if (/Connection lost|in flight/i.test(raw)) {
+    if (mode === "signUp") {
+      return "The account server dropped the connection, so it did not confirm the account. If this email is already registered, reset the password. Otherwise try again.";
+    }
+    return "The account server dropped the connection before it could answer. Try again.";
+  }
+  const plain = raw.match(/Uncaught (?:ConvexError|Error):\s*(.+)/);
+  if (plain) return plain[1].replace(/\s+Called by client.*/, "");
+  if (raw.length > 240) return "Could not finish that request. Try again.";
+  return raw;
 }

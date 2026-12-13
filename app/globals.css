@@ -219,6 +219,7 @@ button:disabled { cursor: default; opacity: 0.55; }
   height: 1px;
   background: var(--line);
 }
+.notice { margin: 0; color: #bbf7d0; font-size: 13px; line-height: 1.45; }
 .trial-banner {
   padding: 8px 16px;
   background: #14532d;
