@@ -14,6 +14,8 @@ export type SlideElement = {
   };
 };
 
+export type OfferKind = "lesson" | "exam" | "training";
+
 export type Slide = {
   id: string;
   type: "lesson" | "quiz" | "result" | string;
@@ -28,6 +30,10 @@ export type ProjectFile = {
   id: string;
   name: string;
   type?: string;
+  offer?: OfferKind;
+  publishedOffer?: OfferKind;
+  /** True when this link used a free slot. False when it was published with a membership. */
+  freeSlot?: boolean;
   slides: Slide[];
   theme?: string;
   settings?: Record<string, unknown>;

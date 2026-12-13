@@ -5,7 +5,9 @@ import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { anyApi } from "convex/server";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { LEARNER_ORIGIN } from "@/lib/convex-url";
+import { licenseMessage, MEMBERSHIP_URL } from "@/lib/gumroad";
+import { clearLicenseCache, readLicenseCache, writeLicenseCache } from "@/lib/license-store";
+import { freeLine, isOffer, learnerUrl, needsLicense, OFFER_LABEL, selectedOffer, slotKind } from "@/lib/offers";
 import { loadTrialProjects, writeTrialProjects } from "@/lib/trial";
 import {
   blankProject,
@@ -14,6 +16,7 @@ import {
   labelOf,
   parseProject,
   touch,
+  type OfferKind,
   type ProjectFile,
   type Slide,
   type SlideElement,
@@ -95,7 +98,7 @@ function AuthScreen({ onTrial }: { onTrial: () => void }) {
       <div className="auth-card">
         <div className="mark">L</div>
         <h1>LearnFlow</h1>
-        <p>Open the studio first. An account is only for keeping lessons with your classes.</p>
+        <p>A free account publishes 2 lessons, 2 exams, and 2 trainings as links a class can open. A membership license removes that limit.</p>
         <button className="solid" type="button" onClick={onTrial}>Try the studio</button>
         <p className="status">No account. A sample lesson is saved in this browser.</p>
         <div className="or">or use your account</div>
@@ -210,7 +213,7 @@ function CloudWorkspace() {
       publishProject={async (project) => {
         await upsert({ data: JSON.stringify(project) });
         await publish({ externalProjectId: project.id, snapshot: JSON.stringify(project) });
-        window.open(`${LEARNER_ORIGIN}/preview/${encodeURIComponent(project.id)}`, "_blank", "noopener");
+        window.open(learnerUrl(project.id), "_blank", "noopener");
       }}
       leave={() => void signOut()}
       ResultsView={CloudResults}
@@ -254,7 +257,7 @@ function TrialWorkspace({ onLeave }: { onLeave: () => void }) {
         persist((current) => current.filter((item) => item.id !== id));
       }}
       publishProject={async () => {
-        throw new Error("Publishing needs an account. This trial stays in this browser.");
+        throw new Error("A learner link needs a free account. That account can publish 2 lessons, 2 exams, and 2 trainings. Sign in, then publish.");
       }}
       leave={onLeave}
       ResultsView={TrialResults}
@@ -286,6 +289,28 @@ function Workspace({
   const [local, setLocal] = useState<ProjectFile | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [error, setError] = useState<string | null>(null);
+  const [licenseStatus, setLicenseStatus] = useState<"unknown" | "checking" | "free" | "active">("unknown");
+  const [licenseOpen, setLicenseOpen] = useState(false);
+
+  useEffect(() => {
+    const cache = readLicenseCache();
+    if (!cache?.key) {
+      setLicenseStatus("free");
+      return;
+    }
+    if (Date.now() - cache.okAt < 12 * 60 * 60 * 1000) {
+      setLicenseStatus("active");
+      return;
+    }
+    let cancelled = false;
+    setLicenseStatus("checking");
+    void confirmLicense(cache.key).then((result) => {
+      if (!cancelled) setLicenseStatus(result.ok ? "active" : "free");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const visible = projects.filter((project) =>
     project.name.toLowerCase().includes(query.trim().toLowerCase()),
@@ -335,9 +360,33 @@ function Workspace({
 
   const publishCurrent = async () => {
     if (!local) return;
-    const next = { ...touch(local), status: "published", publishedAt: new Date().toISOString() };
     setSaveState("saving");
     setError(null);
+    const block = needsLicense(projects, local);
+    let freeSlot = local.freeSlot;
+    if (block) {
+      const result = await confirmLicense(readLicenseCache()?.key ?? "");
+      setLicenseStatus(result.ok ? "active" : "free");
+      if (!result.ok) {
+        setSaveState("idle");
+        setError(block);
+        setLicenseOpen(true);
+        return;
+      }
+      if (freeSlot !== true) freeSlot = false;
+    } else if (freeSlot !== false) {
+      freeSlot = true;
+    }
+    const kind = selectedOffer(local);
+    const next = {
+      ...touch(local),
+      offer: kind,
+      freeSlot,
+      publishedOffer: isOffer(local.publishedOffer) ? local.publishedOffer : kind,
+      status: "published",
+      publishedAt: new Date().toISOString(),
+      publishedUrl: learnerUrl(local.id),
+    };
     try {
       await publishProject(next);
       setLocal(next);
@@ -348,6 +397,16 @@ function Workspace({
     }
   };
 
+  const accessLine = licenseStatus === "active"
+    ? "Membership active. Publishing is not limited."
+    : licenseStatus === "checking"
+      ? "Checking the membership…"
+      : freeLine(projects);
+
+  const licenseDialog = licenseOpen ? (
+    <LicenseDialog onClose={() => setLicenseOpen(false)} onActive={() => setLicenseStatus("active")} />
+  ) : null;
+
   if (!openId || !local) {
     return (
       <div className="home">
@@ -355,9 +414,14 @@ function Workspace({
           <div className="mark">L</div>
           <div className="word">LearnFlow</div>
           <div className="spacer" />
+          <button className="quiet" type="button" onClick={() => setLicenseOpen(true)}>
+            {licenseStatus === "active" ? "License" : "Enter license"}
+          </button>
           <button className="quiet" type="button" onClick={leave}>{trial ? "Leave trial" : "Sign out"}</button>
         </header>
-        {trial ? <div className="trial-banner">Trial on this browser. Sign in when you want these lessons on your account.</div> : null}
+        <div className="trial-banner">{trial
+          ? "Saved in this browser. Sign in to publish 2 lessons, 2 exams, and 2 trainings as learner links."
+          : accessLine}</div>
         <main className="home-body">
           <input
             className="search"
@@ -369,15 +433,20 @@ function Workspace({
           <div className="cards">
             <button className="new-card" type="button" onClick={() => void createProject()}>
               <strong>New lesson</strong>
-              <span>{trial ? "Starts on a wide canvas and stays in this browser." : "Start on a wide canvas. Your account and classes stay on the same LearnFlow data."}</span>
+              <span>{trial ? "Starts on a wide canvas and stays in this browser." : "Starts as a lesson. Mark it as an exam or a training before you publish."}</span>
             </button>
             {visible.map((project) => (
               <article className="project-card" key={project.id}>
                 <strong>{project.name}</strong>
-                <small>{project.slides?.length ?? 0} slides · {project.status ?? "draft"}</small>
+                <small>{OFFER_LABEL[slotKind(project)]} · {project.slides?.length ?? 0} slides · {project.status ?? "draft"}</small>
                 <div className="card-actions">
                   <button className="solid" type="button" onClick={() => openProject(project)}>Open</button>
                   <button className="ghost" type="button" onClick={() => setStatsId(project.id)}>Results</button>
+                  {project.status === "published" ? (
+                    <button className="ghost" type="button" onClick={() => void navigator.clipboard.writeText(learnerUrl(project.id))}>
+                      Copy link
+                    </button>
+                  ) : null}
                   <button
                     className="ghost"
                     type="button"
@@ -422,11 +491,13 @@ function Workspace({
             ))}
           </div>
         </main>
+        {licenseDialog}
       </div>
     );
   }
 
   return (
+    <>
     <Studio
       project={local}
       trial={trial}
@@ -440,8 +511,98 @@ function Workspace({
         setLocal(null);
       }}
       onResults={() => setStatsId(local.id)}
+      accessLine={accessLine}
+      licensed={licenseStatus === "active"}
+      onOpenLicense={() => setLicenseOpen(true)}
     />
+    {licenseDialog}
+    </>
   );
+}
+
+function LicenseDialog({
+  onClose,
+  onActive,
+}: {
+  onClose: () => void;
+  onActive: () => void;
+}) {
+  const cached = readLicenseCache();
+  const [key, setKey] = useState(cached?.key ?? "");
+  const [message, setMessage] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setPending(true);
+    setMessage(null);
+    const result = await confirmLicense(key);
+    setPending(false);
+    if (result.ok) {
+      onActive();
+      onClose();
+      return;
+    }
+    setMessage(licenseMessage(result.reason));
+  };
+
+  return (
+    <div className="license-root">
+      <form className="license-card" onSubmit={(event) => void submit(event)}>
+        <h2>Membership license</h2>
+        <p>Paste the license key from the LearnFlow membership on Gumroad. A free account can already publish 2 lessons, 2 exams, and 2 trainings.</p>
+        <label className="field">
+          License key
+          <input
+            value={key}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => setKey(event.target.value)}
+            required
+          />
+        </label>
+        {message ? <div className="error">{message}</div> : null}
+        <div className="card-actions">
+          <button className="solid" type="submit" disabled={pending}>{pending ? "Checking…" : "Check license"}</button>
+          <a className="ghost license-buy" href={MEMBERSHIP_URL}>Get the membership</a>
+          <button className="quiet" type="button" onClick={onClose}>Close</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+async function confirmLicense(key: string): Promise<{ ok: boolean; reason: string }> {
+  const trimmed = key.trim();
+  if (trimmed.length < 8) return { ok: false, reason: "invalid" };
+  try {
+    const response = await fetch("/api/license", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ licenseKey: trimmed }),
+    });
+    const body = (await response.json()) as { ok?: boolean; reason?: string };
+    if (body.ok) {
+      writeLicenseCache(trimmed);
+      return { ok: true, reason: "" };
+    }
+    const reason = body.reason || "invalid";
+    if (reason === "unavailable" || response.status === 503 || response.status === 429) {
+      const cache = readLicenseCache();
+      if (cache && cache.key === trimmed && Date.now() - cache.okAt < 24 * 60 * 60 * 1000) {
+        return { ok: true, reason: "" };
+      }
+      return { ok: false, reason: "unavailable" };
+    }
+    clearLicenseCache();
+    return { ok: false, reason };
+  } catch {
+    const cache = readLicenseCache();
+    if (cache && cache.key === trimmed && Date.now() - cache.okAt < 24 * 60 * 60 * 1000) {
+      return { ok: true, reason: "" };
+    }
+    return { ok: false, reason: "unavailable" };
+  }
 }
 
 function Studio({
@@ -454,6 +615,9 @@ function Studio({
   onPublish,
   onBack,
   onResults,
+  accessLine,
+  licensed,
+  onOpenLicense,
 }: {
   project: ProjectFile;
   trial: boolean;
@@ -464,6 +628,9 @@ function Studio({
   onPublish: () => void;
   onBack: () => void;
   onResults: () => void;
+  accessLine: string;
+  licensed: boolean;
+  onOpenLicense: () => void;
 }) {
   const [slideIndex, setSlideIndex] = useState(0);
   const [tool, setTool] = useState<ToolId>("select");
@@ -571,9 +738,21 @@ function Studio({
         />
         <span className="status">
           {trial ? "Trial · " : ""}
-          {saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : saveState === "error" ? "Not saved" : "Draft"}
+          {saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : saveState === "error" ? "Not saved" : project.status === "published" ? "Published" : "Draft"}
         </span>
+        <select
+          className="offer-select"
+          aria-label="What this link is"
+          value={slotKind(project)}
+          disabled={project.status === "published"}
+          onChange={(event) => onChange({ ...project, offer: event.target.value as OfferKind })}
+        >
+          <option value="lesson">Lesson</option>
+          <option value="exam">Exam</option>
+          <option value="training">Training</option>
+        </select>
         <div className="spacer" />
+        <button className="quiet" type="button" onClick={onOpenLicense}>{licensed ? "License" : "Enter license"}</button>
         <button className="ghost" type="button" onClick={() => setZoom((value) => Math.max(0.25, value - 0.1))}>−</button>
         <span className="status">{Math.round(zoom * 100)}%</span>
         <button className="ghost" type="button" onClick={() => setZoom((value) => Math.min(1.6, value + 0.1))}>+</button>
@@ -582,6 +761,15 @@ function Studio({
         <button className="ghost" type="button" onClick={onResults}>Results</button>
         <button className="solid" type="button" onClick={onPublish}>Publish</button>
       </header>
+      <div className="trial-banner">{accessLine}</div>
+      {project.status === "published" ? (
+        <div className="link-bar">
+          <span>Learner link</span>
+          <input readOnly value={learnerUrl(project.id)} />
+          <button className="ghost" type="button" onClick={() => void navigator.clipboard.writeText(learnerUrl(project.id))}>Copy</button>
+          <a className="ghost" href={learnerUrl(project.id)} target="_blank" rel="noreferrer">Open</a>
+        </div>
+      ) : null}
       {error ? <div className="error" style={{ padding: "6px 12px" }}>{error}</div> : null}
       <div className="workspace">
         <aside className="library" aria-label="Components">

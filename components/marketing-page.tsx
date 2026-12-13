@@ -32,8 +32,8 @@ export function MarketingPage() {
             <p className="site-kicker">Lessons you can publish</p>
             <h1>Build a lesson on the page, then <em>hand it over</em>.</h1>
             <p className="site-lead">
-              Quizzes, branches, flashcards, and a link the learner opens. The studio in this browser is free.
-              The membership, if you want the license, is sold on Gumroad.
+              Quizzes, branches, flashcards, and a link the learner opens. A free account can publish
+              2 lessons, 2 exams, and 2 trainings, so a class can try the real link. More than that needs the membership license.
             </p>
             <div className="site-actions">
               <a className="site-btn site-btn-dark" href="/studio">Open the studio</a>
@@ -58,7 +58,7 @@ export function MarketingPage() {
             </li>
             <li>
               <strong>3. Publish a link</strong>
-              <span>An account keeps the lesson and gives you a link for the class, plus a results list. Without an account, the lesson stays in this browser.</span>
+              <span>A free account publishes 2 lessons, 2 exams, and 2 trainings as links, and keeps a results list. Updating one of those links does not use another slot. A membership license publishes the rest.</span>
             </li>
           </ol>
         </section>
@@ -82,31 +82,31 @@ export function MarketingPage() {
 
         <section id="pricing" className="site-section">
           <p className="site-kicker">Pricing</p>
-          <h2>The studio is free to open. The license is a membership.</h2>
-          <p className="site-lead">Every paid term is the same $10 a month. You choose how far ahead you pay. Checkout is the LearnFlow membership on Gumroad.</p>
+          <h2>Two of each, free. Then the license.</h2>
+          <p className="site-lead">A free account can hand over 2 lessons, 2 exams, and 2 trainings. The studio checks the Gumroad license before it publishes past that. Every paid term is the same $10 a month.</p>
           <div className="site-plans">
             <article>
               <h3>Studio</h3>
               <p className="site-price">$0</p>
-              <p>In this browser. No card.</p>
+              <p>No card. Real learner links, with a limit.</p>
               <ul>
                 <li>Every card, and all 50 templates</li>
-                <li>Edit on the page, pages under the canvas</li>
-                <li>The lesson stays on this computer</li>
-                <li>No account</li>
+                <li>2 lesson links, 2 exam links, 2 training links</li>
+                <li>Update a published link without using another slot</li>
+                <li>Results for the links you publish</li>
               </ul>
               <a className="site-btn site-btn-line" href="/studio">Open the studio</a>
             </article>
             <article className="site-plan-on">
               <h3>Membership</h3>
               <p className="site-price">$10<span>/month</span></p>
-              <p>The LearnFlow license. Pick the term at checkout.</p>
+              <p>The LearnFlow license, checked in the studio. Pick the term at checkout.</p>
               <ul>
                 {TERMS.map(([term, price]) => (
                   <li key={term}>{term}: {price}</li>
                 ))}
                 <li>Same rate on every term. A year is $120, not a discount.</li>
-                <li>An account in the studio is separate: it keeps lessons, publishes the link, and lists results.</li>
+                <li>Publish past the free 2 + 2 + 2. The studio asks Gumroad if the key is still active.</li>
               </ul>
               <a className="site-btn site-btn-green" href={BUY}>Get the membership</a>
             </article>
@@ -118,12 +118,12 @@ export function MarketingPage() {
           <h2>Before you pay</h2>
           <div className="site-faq">
             <details open>
-              <summary>Is the free studio a trial that expires?</summary>
-              <p>No. Opening the studio does not ask for a card, and the lesson you build there stays in this browser. An account is only for keeping lessons with a class and publishing a link.</p>
+              <summary>What can I publish before I pay?</summary>
+              <p>A free account can publish 2 lessons, 2 exams, and 2 trainings. Each one is a real link a learner can open. Publishing the same one again, after you edit it, does not use a new slot. Building without an account keeps the work in this browser and does not create a link.</p>
             </details>
             <details>
               <summary>What am I buying?</summary>
-              <p>The LearnFlow membership on Gumroad, product license included. The checkout is that listing. A month is $10. Three months is $30, six months is $60, a year is $120, and two years is $240.</p>
+              <p>The LearnFlow membership on Gumroad. After checkout, paste the license key into the studio. The studio checks that key with Gumroad, and it has to be an active membership for this product. A month is $10. Three months is $30, six months is $60, a year is $120, and two years is $240.</p>
             </details>
             <details>
               <summary>Does the yearly plan cost less per month?</summary>

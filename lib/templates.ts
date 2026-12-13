@@ -1,5 +1,5 @@
 import { DEFAULT_LESSON_SETTINGS } from "./lesson-settings";
-import { blankProject, type ProjectFile, type Slide } from "./model";
+import { blankProject, type OfferKind, type ProjectFile, type Slide } from "./model";
 import { placed } from "./tools";
 
 export type StarterTemplate = {
@@ -22,12 +22,25 @@ function slide(title: string, type: Slide["type"], elements: Slide["elements"], 
   return { id: crypto.randomUUID(), type, title, elements, settings: { ...WEB }, backgroundColor: background };
 }
 
-function project(name: string, slides: Slide[]): ProjectFile {
+function project(name: string, slides: Slide[], offer: OfferKind): ProjectFile {
   const next = blankProject(name);
   next.slides = slides;
+  next.offer = offer;
   next.settings = { ...DEFAULT_LESSON_SETTINGS, recipe: true };
   return next;
 }
+
+const OFFER_FOR_KIND: Record<Spec["kind"], OfferKind> = {
+  skill: "training",
+  micro: "lesson",
+  onboard: "training",
+  scenario: "training",
+  workshop: "training",
+  assess: "exam",
+  comply: "training",
+  quest: "training",
+  reflect: "lesson",
+};
 
 function quiz(question: string, options: string[], correct: number) {
   return {
@@ -409,7 +422,7 @@ export const STARTER_TEMPLATES: StarterTemplate[] = CATALOG.map((spec) => {
     emoji: spec.emoji,
     category: spec.category,
     slides: slides.length,
-    build: () => project(spec.name, slidesOf(spec)),
+    build: () => project(spec.name, slidesOf(spec), OFFER_FOR_KIND[spec.kind]),
   };
 });
 
