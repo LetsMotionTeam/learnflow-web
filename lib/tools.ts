@@ -1,3 +1,4 @@
+import { libraryItem } from "./library";
 import type { SlideElement } from "./model";
 
 export type ToolId =
@@ -36,20 +37,24 @@ export const INSERT_TOOLS: InsertTool[] = [
   { id: "accordion", label: "Accordion", hint: "Sections", width: 460, height: 240 },
 ];
 
-export function createElement(type: InsertTool["id"], index: number): SlideElement {
-  const tool = INSERT_TOOLS.find((item) => item.id === type)!;
+export function createElement(type: string, index: number): SlideElement {
+  const tool = INSERT_TOOLS.find((item) => item.id === type);
+  const item = libraryItem(type);
   const offset = (index % 6) * 24;
   return {
     id: crypto.randomUUID(),
     type,
-    content: defaultContent(type),
+    content: defaultContent(type, item?.label ?? type),
     position: { x: 72 + offset, y: 72 + offset },
-    size: { width: tool.width, height: tool.height },
-    style: { backgroundColor: type === "button" ? "#111827" : "#ffffff", borderRadius: 16 },
+    size: { width: tool?.width ?? 420, height: tool?.height ?? 240 },
+    style: {
+      backgroundColor: type === "button" ? "#111827" : type === "divider" ? "transparent" : "#ffffff",
+      borderRadius: type === "divider" ? 0 : 16,
+    },
   };
 }
 
-function defaultContent(type: InsertTool["id"]): Record<string, unknown> {
+function defaultContent(type: string, label: string): Record<string, unknown> {
   switch (type) {
     case "heading":
       return { text: "New heading", level: "h2", includeInFinalExam: false };
@@ -129,6 +134,31 @@ function defaultContent(type: InsertTool["id"]): Record<string, unknown> {
           { id: crypto.randomUUID(), title: "Section 2", content: "More detail when this opens." },
         ],
         expandMode: "single",
+        includeInFinalExam: false,
+      };
+    case "fill-blank":
+      return {
+        question: "Complete the sentence: the main idea is ____.",
+        answer: "practice",
+        includeInFinalExam: true,
+      };
+    case "video":
+      return { url: "", caption: "Video", includeInFinalExam: false };
+    case "audio":
+      return { url: "", caption: "Audio", includeInFinalExam: false };
+    case "progress":
+      return { label: "Lesson progress", value: 40, includeInFinalExam: false };
+    case "badge":
+      return { title: "Badge", description: "Earned for finishing this section.", icon: "🏆", includeInFinalExam: false };
+    case "divider":
+      return { label: "", includeInFinalExam: false };
+    case "rating":
+      return { question: "How confident are you?", max: 5, includeInFinalExam: false };
+    default:
+      return {
+        title: label,
+        description: "Open Expand to edit this card.",
+        body: "",
         includeInFinalExam: false,
       };
   }

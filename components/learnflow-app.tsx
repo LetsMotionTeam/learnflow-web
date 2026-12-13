@@ -9,17 +9,16 @@ import { loadTrialProjects, writeTrialProjects } from "@/lib/trial";
 import {
   blankProject,
   canvasOf,
-  contentRecord,
   labelOf,
-  linesOf,
   parseProject,
-  textKeyOf,
   touch,
   type ProjectFile,
   type Slide,
   type SlideElement,
 } from "@/lib/model";
-import { INSERT_TOOLS, createElement, type ToolId } from "@/lib/tools";
+import { LIBRARY_SECTIONS } from "@/lib/library";
+import { createElement, type ToolId } from "@/lib/tools";
+import { CardFace, ExpandEditor } from "@/components/card-view";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -418,6 +417,7 @@ function Studio({
   const [tool, setTool] = useState<ToolId>("select");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(0.6);
+  const [expanded, setExpanded] = useState(false);
   const drag = useRef<{ id: string; dx: number; dy: number } | null>(null);
   const slide = project.slides[slideIndex] ?? project.slides[0];
   const canvas = canvasOf(slide);
@@ -452,7 +452,7 @@ function Studio({
     setSelectedId(null);
   };
 
-  const placeTool = (type: Exclude<ToolId, "select">) => {
+  const placeTool = (type: string) => {
     if (!slide) return;
     const element = createElement(type, slide.elements.length);
     updateSlide({ elements: [...slide.elements, element] });
@@ -497,24 +497,31 @@ function Studio({
       </header>
       {error ? <div className="error" style={{ padding: "6px 12px" }}>{error}</div> : null}
       <div className="workspace">
-        <aside className="rail" aria-label="Tools">
-          <button className={tool === "select" ? "active" : ""} type="button" title="Select" onClick={() => setTool("select")}>↖</button>
-          {INSERT_TOOLS.map((item) => (
-            <button
-              key={item.id}
-              className={tool === item.id ? "active" : ""}
-              type="button"
-              title={item.label}
-              onClick={() => {
-                setTool(item.id);
-                placeTool(item.id);
-              }}
-            >
-              {item.label.slice(0, 1)}
-            </button>
-          ))}
-        </aside>
-        <aside className="side">
+        <aside className="library" aria-label="Components">
+          <div className="side-head">Components</div>
+          <div className="library-scroll">
+            {LIBRARY_SECTIONS.map((section) => (
+              <section key={section.id}>
+                <h3>{section.title}</h3>
+                <p>{section.subtitle}</p>
+                {section.components.map((item) => (
+                  <button
+                    key={item.id}
+                    className="library-item"
+                    type="button"
+                    onClick={() => {
+                      setTool(item.id as ToolId);
+                      placeTool(item.id);
+                    }}
+                  >
+                    <span>{item.icon}</span>
+                    <strong>{item.label}</strong>
+                  </button>
+                ))}
+              </section>
+            ))}
+          </div>
+          <div className="library-foot">
           <div className="side-head">Slides</div>
           <div className="slides">
             {project.slides.map((item, index) => (
@@ -549,6 +556,7 @@ function Studio({
               </button>
             ))}
           </div>
+          </div>
         </aside>
         <div className="canvas-wrap">
           {slide ? (
@@ -573,9 +581,13 @@ function Studio({
                     top: element.position.y * zoom,
                     width: element.size.width * zoom,
                     height: element.size.height * zoom,
-                    background: element.style?.backgroundColor || "#ffffff",
-                    color: element.style?.color || "#111827",
-                    borderRadius: (element.style?.borderRadius ?? 12) * zoom,
+                    background: "transparent",
+                    padding: 0,
+                  }}
+                  onDoubleClick={(event) => {
+                    event.stopPropagation();
+                    setSelectedId(element.id);
+                    setExpanded(true);
                   }}
                   onPointerDown={(event) => {
                     event.stopPropagation();
@@ -605,10 +617,19 @@ function Studio({
                     drag.current = null;
                   }}
                 >
-                  <em>{element.type}</em>
-                  {linesOf(element).slice(0, 5).map((line, index) => (
-                    <span key={`${element.id}-${index}`}>{line}</span>
-                  ))}
+                  <div
+                    className="face-scale"
+                    style={{
+                      width: element.size.width,
+                      height: element.size.height,
+                      transform: `scale(${zoom})`,
+                      background: element.style?.backgroundColor || "#ffffff",
+                      borderRadius: element.style?.borderRadius ?? 16,
+                      color: element.style?.color || "#111827",
+                    }}
+                  >
+                    <CardFace element={element} />
+                  </div>
                 </button>
               ))}
             </div>
@@ -629,6 +650,7 @@ function Studio({
             {selected ? (
               <Inspector
                 element={selected}
+                onExpand={() => setExpanded(true)}
                 onChange={(patch) => updateElement(selected.id, patch)}
                 onDelete={() => {
                   if (!slide) return;
@@ -642,41 +664,32 @@ function Studio({
           </div>
         </aside>
       </div>
+      {expanded && selected ? (
+        <ExpandEditor
+          element={selected}
+          onChange={(patch) => updateElement(selected.id, patch)}
+          onClose={() => setExpanded(false)}
+        />
+      ) : null}
     </div>
   );
 }
 
 function Inspector({
   element,
+  onExpand,
   onChange,
   onDelete,
 }: {
   element: SlideElement;
+  onExpand: () => void;
   onChange: (patch: Partial<SlideElement>) => void;
   onDelete: () => void;
 }) {
-  const record = contentRecord(element.content);
-  const key = textKeyOf(element.content);
-  const text = key && record ? String(record[key]) : typeof element.content === "string" ? element.content : "";
-
   return (
     <>
-      {key || typeof element.content === "string" ? (
-        <label className="field">
-          Content
-          <textarea
-            value={text}
-            onChange={(event) => {
-              if (typeof element.content === "string") {
-                onChange({ content: event.target.value });
-                return;
-              }
-              if (!record || !key) return;
-              onChange({ content: { ...record, [key]: event.target.value } });
-            }}
-          />
-        </label>
-      ) : null}
+      <button className="solid" type="button" onClick={onExpand}>Expand</button>
+      <p className="status">Double-click the card, or use Expand, to edit its content.</p>
       <div className="grid-2">
         <label className="field">
           X
