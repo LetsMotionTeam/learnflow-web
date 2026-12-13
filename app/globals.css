@@ -406,6 +406,10 @@ button:disabled { cursor: default; opacity: 0.55; }
 .license-card h2 { margin: 0; font-size: 20px; }
 .license-card p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
 .license-buy { text-decoration: none; display: inline-flex; align-items: center; }
+.seat-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.seat-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.seat-row strong { display: block; font-size: 14px; }
+.seat-row span { display: block; color: var(--muted); font-size: 12px; }
 .loading { min-height: 100vh; display: grid; place-items: center; color: var(--muted); }
 .section-title { margin: 36px 0 12px; font-size: 18px; font-weight: 650; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }

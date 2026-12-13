@@ -37,5 +37,6 @@ export function licenseMessage(reason: string): string {
   if (reason === "inactive") return "This membership is not active. It may be cancelled, refunded, or unpaid.";
   if (reason === "wrong-product") return "That key is for a different product. Paste the LearnFlow membership key.";
   if (reason === "unavailable") return "Could not reach Gumroad to check the license. Try again.";
+  if (reason === "seats") return "This membership is already active on 2 systems. Deactivate one, then activate it here.";
   return "That key does not match the LearnFlow membership.";
 }

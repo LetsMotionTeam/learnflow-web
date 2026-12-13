@@ -37,7 +37,7 @@ export function MarketingPage() {
             </p>
             <div className="site-actions">
               <a className="site-btn site-btn-dark" href="/studio">Open the studio</a>
-              <a className="site-btn site-btn-line" href={BUY}>Get the membership · $10/month</a>
+              <a className="site-btn site-btn-line" href={BUY} target="_blank" rel="noopener noreferrer">Get the membership · $10/month</a>
             </div>
             <p className="site-compat">Studio in the browser · Adobe Express add-on · A learner link when you publish</p>
           </div>
@@ -107,8 +107,9 @@ export function MarketingPage() {
                 ))}
                 <li>Same rate on every term. A year is $120, not a discount.</li>
                 <li>Publish past the free 2 + 2 + 2. The studio asks Gumroad if the key is still active.</li>
+                <li>One membership stays active on 2 systems. Deactivate one in the studio to use another.</li>
               </ul>
-              <a className="site-btn site-btn-green" href={BUY}>Get the membership</a>
+              <a className="site-btn site-btn-green" href={BUY} target="_blank" rel="noopener noreferrer">Get the membership</a>
             </article>
           </div>
         </section>
@@ -123,7 +124,7 @@ export function MarketingPage() {
             </details>
             <details>
               <summary>What am I buying?</summary>
-              <p>The LearnFlow membership on Gumroad. After checkout, paste the license key into the studio. The studio checks that key with Gumroad, and it has to be an active membership for this product. A month is $10. Three months is $30, six months is $60, a year is $120, and two years is $240.</p>
+              <p>The LearnFlow membership on Gumroad. After checkout, paste the license key into the studio. The studio checks that key with Gumroad, and it has to be an active membership for this product. The same key can be active on 2 systems. Deactivate one in the studio when you want to use it on another. A month is $10. Three months is $30, six months is $60, a year is $120, and two years is $240.</p>
             </details>
             <details>
               <summary>Does the yearly plan cost less per month?</summary>

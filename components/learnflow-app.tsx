@@ -6,7 +6,7 @@ import { anyApi } from "convex/server";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { licenseMessage, MEMBERSHIP_URL } from "@/lib/gumroad";
-import { clearLicenseCache, readLicenseCache, writeLicenseCache } from "@/lib/license-store";
+import { clearLicenseCache, deviceLabel, readDeviceId, readLicenseCache, writeLicenseCache, type SeatView } from "@/lib/license-store";
 import { freeLine, isOffer, learnerUrl, needsLicense, OFFER_LABEL, selectedOffer, slotKind } from "@/lib/offers";
 import { loadTrialProjects, writeTrialProjects } from "@/lib/trial";
 import {
@@ -305,7 +305,7 @@ function Workspace({
     let cancelled = false;
     setLicenseStatus("checking");
     void confirmLicense(cache.key).then((result) => {
-      if (!cancelled) setLicenseStatus(result.ok ? "active" : "free");
+      if (!cancelled) setLicenseStatus(result.activated ? "active" : "free");
     });
     return () => {
       cancelled = true;
@@ -366,10 +366,10 @@ function Workspace({
     let freeSlot = local.freeSlot;
     if (block) {
       const result = await confirmLicense(readLicenseCache()?.key ?? "");
-      setLicenseStatus(result.ok ? "active" : "free");
-      if (!result.ok) {
+      setLicenseStatus(result.activated ? "active" : "free");
+      if (!result.activated) {
         setSaveState("idle");
-        setError(block);
+        setError(result.reason === "seats" ? licenseMessage("seats") : block);
         setLicenseOpen(true);
         return;
       }
@@ -398,13 +398,17 @@ function Workspace({
   };
 
   const accessLine = licenseStatus === "active"
-    ? "Membership active. Publishing is not limited."
+    ? "Membership active on this system."
     : licenseStatus === "checking"
       ? "Checking the membership…"
       : freeLine(projects);
 
   const licenseDialog = licenseOpen ? (
-    <LicenseDialog onClose={() => setLicenseOpen(false)} onActive={() => setLicenseStatus("active")} />
+    <LicenseDialog
+      onClose={() => setLicenseOpen(false)}
+      onActive={() => setLicenseStatus("active")}
+      onClear={() => setLicenseStatus("free")}
+    />
   ) : null;
 
   if (!openId || !local) {
@@ -523,14 +527,42 @@ function Workspace({
 function LicenseDialog({
   onClose,
   onActive,
+  onClear,
 }: {
   onClose: () => void;
   onActive: () => void;
+  onClear: () => void;
 }) {
   const cached = readLicenseCache();
   const [key, setKey] = useState(cached?.key ?? "");
   const [message, setMessage] = useState<string | null>(null);
+  const [calm, setCalm] = useState(false);
   const [pending, setPending] = useState(false);
+  const [seats, setSeats] = useState<SeatView[]>([]);
+  const [activeHere, setActiveHere] = useState(false);
+  const onActiveRef = useRef(onActive);
+  onActiveRef.current = onActive;
+
+  useEffect(() => {
+    const stored = readLicenseCache();
+    if (!stored?.key) return;
+    let cancelled = false;
+    setPending(true);
+    void confirmLicense(stored.key).then((result) => {
+      if (cancelled) return;
+      setPending(false);
+      setSeats(result.seats);
+      setActiveHere(result.activated);
+      if (result.activated) onActiveRef.current();
+      else if (result.reason) {
+        setCalm(false);
+        setMessage(licenseMessage(result.reason));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -538,11 +570,56 @@ function LicenseDialog({
     setMessage(null);
     const result = await confirmLicense(key);
     setPending(false);
-    if (result.ok) {
+    setSeats(result.seats);
+    setActiveHere(result.activated);
+    if (result.activated) {
       onActive();
       onClose();
       return;
     }
+    setCalm(false);
+    setMessage(licenseMessage(result.reason));
+  };
+
+  const deactivate = async () => {
+    setPending(true);
+    setMessage(null);
+    const result = await confirmLicense(key, "deactivate");
+    setPending(false);
+    if (result.deactivated) {
+      setActiveHere(false);
+      setSeats([]);
+      onClear();
+      setCalm(true);
+      setMessage("This system is deactivated. Activate the membership on the other system.");
+      return;
+    }
+    setCalm(false);
+    setMessage(licenseMessage(result.reason));
+  };
+
+  const releaseOther = async (seatId: string) => {
+    setPending(true);
+    setMessage(null);
+    const released = await confirmLicense(key, "release", seatId);
+    if (!released.released) {
+      setPending(false);
+      setSeats(released.seats);
+      setCalm(false);
+      setMessage(licenseMessage(released.reason || "invalid"));
+      return;
+    }
+    const result = await confirmLicense(key);
+    setPending(false);
+    setSeats(result.seats);
+    setActiveHere(result.activated);
+    if (result.activated) {
+      onActive();
+      setCalm(true);
+      setMessage("That system is deactivated, and this one is active.");
+      return;
+    }
+    setCalm(false);
     setMessage(licenseMessage(result.reason));
   };
 
@@ -550,7 +627,7 @@ function LicenseDialog({
     <div className="license-root">
       <form className="license-card" onSubmit={(event) => void submit(event)}>
         <h2>Membership license</h2>
-        <p>Paste the license key from the LearnFlow membership on Gumroad. A free account can already publish 2 lessons, 2 exams, and 2 trainings.</p>
+        <p>Paste the license key from the LearnFlow membership on Gumroad. One membership stays active on 2 systems. Deactivate this one when you want to use another. A free account can already publish 2 lessons, 2 exams, and 2 trainings.</p>
         <label className="field">
           License key
           <input
@@ -561,10 +638,27 @@ function LicenseDialog({
             required
           />
         </label>
-        {message ? <div className="error">{message}</div> : null}
+        {activeHere ? <p>This system is activated.</p> : null}
+        {seats.length ? (
+          <ul className="seat-list">
+            {seats.map((seat) => (
+              <li className="seat-row" key={seat.id}>
+                <div>
+                  <strong>{seat.label}</strong>
+                  <span>{seat.current ? "This system" : "Another system"} · {seatWhen(seat.activatedAt)}</span>
+                </div>
+                {seat.current ? null : (
+                  <button className="quiet" type="button" disabled={pending} onClick={() => void releaseOther(seat.id)}>Deactivate</button>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {message ? <div className={calm ? "status" : "error"}>{message}</div> : null}
         <div className="card-actions">
           <button className="solid" type="submit" disabled={pending}>{pending ? "Checking…" : "Check license"}</button>
-          <a className="ghost license-buy" href={MEMBERSHIP_URL}>Get the membership</a>
+          {activeHere ? <button className="ghost" type="button" disabled={pending} onClick={() => void deactivate()}>Deactivate this system</button> : null}
+          <a className="ghost license-buy" href={MEMBERSHIP_URL} target="_blank" rel="noopener noreferrer">Get the membership</a>
           <button className="quiet" type="button" onClick={onClose}>Close</button>
         </div>
       </form>
@@ -572,36 +666,65 @@ function LicenseDialog({
   );
 }
 
-async function confirmLicense(key: string): Promise<{ ok: boolean; reason: string }> {
+function seatWhen(ms: number) {
+  return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(ms);
+}
+
+type LicenseResult = {
+  ok: boolean;
+  reason: string;
+  seats: SeatView[];
+  activated: boolean;
+  deactivated: boolean;
+  released: boolean;
+};
+
+async function confirmLicense(key: string, action: "activate" | "deactivate" | "release" = "activate", seatId?: string): Promise<LicenseResult> {
+  const empty = (reason: string): LicenseResult => ({ ok: false, reason, seats: [], activated: false, deactivated: false, released: false });
   const trimmed = key.trim();
-  if (trimmed.length < 8) return { ok: false, reason: "invalid" };
+  if (trimmed.length < 8) return empty("invalid");
   try {
     const response = await fetch("/api/license", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ licenseKey: trimmed }),
+      body: JSON.stringify({ licenseKey: trimmed, deviceId: readDeviceId(), label: deviceLabel(), action, seatId }),
     });
-    const body = (await response.json()) as { ok?: boolean; reason?: string };
-    if (body.ok) {
+    const body = (await response.json()) as {
+      ok?: boolean;
+      reason?: string;
+      seats?: SeatView[];
+      activated?: boolean;
+      deactivated?: boolean;
+      released?: boolean;
+    };
+    const seats = Array.isArray(body.seats) ? body.seats : [];
+    if (body.deactivated) {
+      clearLicenseCache();
+      return { ok: true, reason: "", seats, activated: false, deactivated: true, released: false };
+    }
+    if (body.released) {
+      return { ok: true, reason: "", seats, activated: false, deactivated: false, released: true };
+    }
+    if (body.activated) {
       writeLicenseCache(trimmed);
-      return { ok: true, reason: "" };
+      return { ok: true, reason: "", seats, activated: true, deactivated: false, released: false };
     }
     const reason = body.reason || "invalid";
     if (reason === "unavailable" || response.status === 503 || response.status === 429) {
       const cache = readLicenseCache();
-      if (cache && cache.key === trimmed && Date.now() - cache.okAt < 24 * 60 * 60 * 1000) {
-        return { ok: true, reason: "" };
+      if (action === "activate" && cache && cache.key === trimmed && Date.now() - cache.okAt < 24 * 60 * 60 * 1000) {
+        return { ok: true, reason: "", seats, activated: true, deactivated: false, released: false };
       }
-      return { ok: false, reason: "unavailable" };
+      return { ...empty("unavailable"), seats };
     }
-    clearLicenseCache();
-    return { ok: false, reason };
+    if (reason !== "seats" && action === "activate") clearLicenseCache();
+    return { ok: false, reason, seats, activated: false, deactivated: false, released: false };
   } catch {
     const cache = readLicenseCache();
-    if (cache && cache.key === trimmed && Date.now() - cache.okAt < 24 * 60 * 60 * 1000) {
-      return { ok: true, reason: "" };
+    if (action === "activate" && cache && cache.key === trimmed && Date.now() - cache.okAt < 24 * 60 * 60 * 1000) {
+      return { ok: true, reason: "", seats: [], activated: true, deactivated: false, released: false };
     }
-    return { ok: false, reason: "unavailable" };
+    return empty("unavailable");
   }
 }
 
