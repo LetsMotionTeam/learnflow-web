@@ -1,10 +1,12 @@
 "use client";
 
 import { useAuthActions } from "@convex-dev/auth/react";
+import { ConvexHttpClient } from "convex/browser";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { anyApi } from "convex/server";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from "react";
-import { LEARNER_ORIGIN } from "@/lib/convex-url";
+import { CONVEX_URL, LEARNER_ORIGIN } from "@/lib/convex-url";
+import { loadTrialProjects, writeTrialProjects } from "@/lib/trial";
 import {
   blankProject,
   canvasOf,
@@ -24,12 +26,15 @@ type SaveState = "idle" | "saving" | "saved" | "error";
 
 export function LearnflowApp() {
   const { isAuthenticated, isLoading } = useConvexAuth();
+  const [trial, setTrial] = useState(false);
+
   if (isLoading) return <div className="loading">Opening LearnFlow…</div>;
-  if (!isAuthenticated) return <AuthScreen />;
-  return <Workspace />;
+  if (isAuthenticated) return <CloudWorkspace />;
+  if (trial) return <TrialWorkspace onLeave={() => setTrial(false)} />;
+  return <AuthScreen onTrial={() => setTrial(true)} />;
 }
 
-function AuthScreen() {
+function AuthScreen({ onTrial }: { onTrial: () => void }) {
   const { signIn } = useAuthActions();
   const [mode, setMode] = useState<"signIn" | "signUp">("signIn");
   const [email, setEmail] = useState("");
@@ -42,73 +47,182 @@ function AuthScreen() {
     event.preventDefault();
     setError(null);
     setPending(true);
+    const params = {
+      email: email.trim(),
+      password,
+      ...(mode === "signUp" ? { name, flow: "signUp" } : { flow: "signIn" }),
+    };
     try {
-      await signIn("password", {
-        email: email.trim(),
-        password,
-        ...(mode === "signUp" ? { name, flow: "signUp" } : { flow: "signIn" }),
-      });
+      await signIn("password", params);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not sign in.");
-    } finally {
-      setPending(false);
+      if (!connectionLost(err)) {
+        setError(authMessage(err));
+        setPending(false);
+        return;
+      }
+      try {
+        await signInOverHttp(params);
+      } catch (httpErr) {
+        if (params.flow === "signUp") {
+          try {
+            await signInOverHttp({ email: params.email, password, flow: "signIn" });
+            return;
+          } catch {
+            // The account request did not finish. Show the first HTTP error below.
+          }
+        }
+        setError(authMessage(httpErr));
+        setPending(false);
+      }
     }
   };
 
   return (
     <div className="auth">
-      <form className="auth-card" onSubmit={submit}>
+      <div className="auth-card">
         <div className="mark">L</div>
         <h1>LearnFlow</h1>
-        <p>The same account as your classes. This studio is the web app, separate from the Express add-on.</p>
-        {mode === "signUp" ? (
+        <p>Open the studio first. An account is only for keeping lessons with your classes.</p>
+        <button className="solid" type="button" onClick={onTrial}>Try the studio</button>
+        <p className="status">No account. A sample lesson is saved in this browser.</p>
+        <div className="or">or use your account</div>
+        <form className="auth-form" onSubmit={submit}>
+          {mode === "signUp" ? (
+            <label className="field">
+              Name
+              <input value={name} onChange={(event) => setName(event.target.value)} required />
+            </label>
+          ) : null}
           <label className="field">
-            Name
-            <input value={name} onChange={(event) => setName(event.target.value)} required />
+            Email
+            <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
           </label>
-        ) : null}
-        <label className="field">
-          Email
-          <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
-        </label>
-        <label className="field">
-          Password
-          <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required />
-        </label>
-        {error ? <div className="error">{error}</div> : null}
-        <button className="solid" type="submit" disabled={pending}>
-          {pending ? "Please wait…" : mode === "signIn" ? "Sign in" : "Create account"}
-        </button>
-        <button
-          className="quiet"
-          type="button"
-          onClick={() => setMode(mode === "signIn" ? "signUp" : "signIn")}
-        >
-          {mode === "signIn" ? "Need an account? Sign up" : "Already have an account? Sign in"}
-        </button>
-      </form>
+          <label className="field">
+            Password
+            <input
+              type="password"
+              value={password}
+              minLength={8}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+            />
+          </label>
+          {error ? <div className="error">{error}</div> : null}
+          <button className="ghost" type="submit" disabled={pending}>
+            {pending ? "Please wait…" : mode === "signIn" ? "Sign in" : "Create account"}
+          </button>
+          <button
+            className="quiet"
+            type="button"
+            onClick={() => {
+              setError(null);
+              setMode(mode === "signIn" ? "signUp" : "signIn");
+            }}
+          >
+            {mode === "signIn" ? "Need an account? Sign up" : "Already have an account? Sign in"}
+          </button>
+        </form>
+      </div>
     </div>
   );
 }
 
-function Workspace() {
+function CloudWorkspace() {
   const drafts = useQuery(anyApi.projects.listDrafts, {});
   const upsert = useMutation(anyApi.projects.upsertDraft);
   const remove = useMutation(anyApi.projects.removeByExternalId);
   const publish = useMutation(anyApi.publishing.publishFromAddon);
   const { signOut } = useAuthActions();
-  const [query, setQuery] = useState("");
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [local, setLocal] = useState<ProjectFile | null>(null);
-  const [saveState, setSaveState] = useState<SaveState>("idle");
-  const [error, setError] = useState<string | null>(null);
-
   const projects = useMemo(() => {
     const rows = (drafts ?? []) as string[];
     return rows
       .map(parseProject)
       .filter((project): project is ProjectFile => project !== null);
   }, [drafts]);
+
+  return (
+    <Workspace
+      trial={false}
+      projects={projects}
+      upsert={async (project) => {
+        await upsert({ data: JSON.stringify(project) });
+      }}
+      removeProject={async (id) => {
+        await remove({ externalId: id });
+      }}
+      publishProject={async (project) => {
+        await upsert({ data: JSON.stringify(project) });
+        await publish({ externalProjectId: project.id, snapshot: JSON.stringify(project) });
+        window.open(`${LEARNER_ORIGIN}/preview/${encodeURIComponent(project.id)}`, "_blank", "noopener");
+      }}
+      leave={() => void signOut()}
+    />
+  );
+}
+
+function TrialWorkspace({ onLeave }: { onLeave: () => void }) {
+  const [projects, setProjects] = useState<ProjectFile[]>([]);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    const loaded = loadTrialProjects();
+    setProjects(loaded);
+    writeTrialProjects(loaded);
+    setReady(true);
+  }, []);
+
+  if (!ready) return <div className="loading">Opening LearnFlow…</div>;
+
+  const persist = (update: (current: ProjectFile[]) => ProjectFile[]) => {
+    setProjects((current) => {
+      const next = update(current);
+      writeTrialProjects(next);
+      return next;
+    });
+  };
+
+  return (
+    <Workspace
+      trial
+      projects={projects}
+      upsert={async (project) => {
+        persist((current) =>
+          current.some((item) => item.id === project.id)
+            ? current.map((item) => (item.id === project.id ? project : item))
+            : [project, ...current],
+        );
+      }}
+      removeProject={async (id) => {
+        persist((current) => current.filter((item) => item.id !== id));
+      }}
+      publishProject={async () => {
+        throw new Error("Publishing needs an account. This trial stays in this browser.");
+      }}
+      leave={onLeave}
+    />
+  );
+}
+
+function Workspace({
+  trial,
+  projects,
+  upsert,
+  removeProject,
+  publishProject,
+  leave,
+}: {
+  trial: boolean;
+  projects: ProjectFile[];
+  upsert: (project: ProjectFile) => Promise<void>;
+  removeProject: (id: string) => Promise<void>;
+  publishProject: (project: ProjectFile) => Promise<void>;
+  leave: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [local, setLocal] = useState<ProjectFile | null>(null);
+  const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [error, setError] = useState<string | null>(null);
 
   const visible = projects.filter((project) =>
     project.name.toLowerCase().includes(query.trim().toLowerCase()),
@@ -127,7 +241,7 @@ function Workspace() {
     const project = blankProject(name);
     setError(null);
     try {
-      await upsert({ data: JSON.stringify(project) });
+      await upsert(project);
       openProject(project);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create the project.");
@@ -140,7 +254,7 @@ function Workspace() {
     setSaveState("saving");
     setError(null);
     try {
-      await upsert({ data: JSON.stringify(next) });
+      await upsert(next);
       setSaveState("saved");
     } catch (err) {
       setSaveState("error");
@@ -148,16 +262,15 @@ function Workspace() {
     }
   };
 
-  const publishProject = async () => {
+  const publishCurrent = async () => {
     if (!local) return;
     const next = { ...touch(local), status: "published", publishedAt: new Date().toISOString() };
     setSaveState("saving");
+    setError(null);
     try {
-      await upsert({ data: JSON.stringify(next) });
-      await publish({ externalProjectId: next.id, snapshot: JSON.stringify(next) });
+      await publishProject(next);
       setLocal(next);
       setSaveState("saved");
-      window.open(`${LEARNER_ORIGIN}/preview/${encodeURIComponent(next.id)}`, "_blank", "noopener");
     } catch (err) {
       setSaveState("error");
       setError(err instanceof Error ? err.message : "Could not publish.");
@@ -171,8 +284,9 @@ function Workspace() {
           <div className="mark">L</div>
           <div className="word">LearnFlow</div>
           <div className="spacer" />
-          <button className="quiet" type="button" onClick={() => void signOut()}>Sign out</button>
+          <button className="quiet" type="button" onClick={leave}>{trial ? "Leave trial" : "Sign out"}</button>
         </header>
+        {trial ? <div className="trial-banner">Trial on this browser. Sign in when you want these lessons on your account.</div> : null}
         <main className="home-body">
           <input
             className="search"
@@ -184,7 +298,7 @@ function Workspace() {
           <div className="cards">
             <button className="new-card" type="button" onClick={() => void createProject()}>
               <strong>New lesson</strong>
-              <span>Start on a wide canvas. Your account and classes stay on the same LearnFlow data.</span>
+              <span>{trial ? "Starts on a wide canvas and stays in this browser." : "Start on a wide canvas. Your account and classes stay on the same LearnFlow data."}</span>
             </button>
             {visible.map((project) => (
               <article className="project-card" key={project.id}>
@@ -197,7 +311,7 @@ function Workspace() {
                     type="button"
                     onClick={() => {
                       if (project.name && window.confirm(`Delete “${project.name}”?`)) {
-                        void remove({ externalId: project.id });
+                        void removeProject(project.id);
                       }
                     }}
                   >
@@ -215,11 +329,12 @@ function Workspace() {
   return (
     <Studio
       project={local}
+      trial={trial}
       saveState={saveState}
       error={error}
       onChange={setLocal}
       onSave={() => void save(local)}
-      onPublish={() => void publishProject()}
+      onPublish={() => void publishCurrent()}
       onBack={() => {
         setOpenId(null);
         setLocal(null);
@@ -230,6 +345,7 @@ function Workspace() {
 
 function Studio({
   project,
+  trial,
   saveState,
   error,
   onChange,
@@ -238,6 +354,7 @@ function Studio({
   onBack,
 }: {
   project: ProjectFile;
+  trial: boolean;
   saveState: SaveState;
   error: string | null;
   onChange: (project: ProjectFile) => void;
@@ -316,6 +433,7 @@ function Studio({
           onChange={(event) => onChange({ ...project, name: event.target.value })}
         />
         <span className="status">
+          {trial ? "Trial · " : ""}
           {saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : saveState === "error" ? "Not saved" : "Draft"}
         </span>
         <div className="spacer" />
@@ -544,4 +662,33 @@ function Inspector({
       <button className="ghost" type="button" onClick={onDelete}>Delete layer</button>
     </>
   );
+}
+
+function connectionLost(err: unknown) {
+  const message = err instanceof Error ? err.message : String(err);
+  return message.includes("Connection lost") || message.includes("in flight");
+}
+
+function authMessage(err: unknown) {
+  const message = err instanceof Error ? err.message : "Could not sign in.";
+  if (message.includes("Invalid password")) return "Use at least 8 characters.";
+  if (message.includes("Invalid credentials")) return "That email or password does not match.";
+  if (connectionLost(err)) return "The account server dropped the request. Try again, or open the studio without an account.";
+  return message;
+}
+
+async function signInOverHttp(params: Record<string, string>) {
+  const client = new ConvexHttpClient(CONVEX_URL);
+  const result = (await client.action(anyApi.auth.signIn, {
+    provider: "password",
+    params,
+  })) as { tokens?: { token: string; refreshToken: string } | null };
+  const tokens = result?.tokens;
+  if (!tokens?.token || !tokens.refreshToken) {
+    throw new Error("Could not sign in.");
+  }
+  const namespace = CONVEX_URL.replace(/[^a-zA-Z0-9]/g, "");
+  window.localStorage.setItem(`__convexAuthJWT_${namespace}`, tokens.token);
+  window.localStorage.setItem(`__convexAuthRefreshToken_${namespace}`, tokens.refreshToken);
+  window.location.reload();
 }
