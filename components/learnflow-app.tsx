@@ -21,6 +21,8 @@ import { STARTER_TEMPLATES, TEMPLATE_CATEGORIES } from "@/lib/templates";
 import { createElement, RESIZE_HANDLES, resizeFromHandle, type ResizeHandle, type ToolId } from "@/lib/tools";
 import { CardFace, CardInspector } from "@/components/card-view";
 import { CloudResults, TrialResults } from "@/components/results-view";
+import { ProjectSettingsView } from "@/components/project-settings";
+import { uploadMedia } from "@/lib/media";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -278,6 +280,7 @@ function Workspace({
   const [query, setQuery] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [statsId, setStatsId] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [templateCategory, setTemplateCategory] = useState("All");
   const [local, setLocal] = useState<ProjectFile | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
@@ -313,6 +316,15 @@ function Workspace({
   const statsProject = statsId ? projects.find((item) => item.id === statsId) ?? (local?.id === statsId ? local : null) : null;
   if (statsProject) {
     return <ResultsView project={statsProject} onBack={() => setStatsId(null)} />;
+  }
+  if (settingsOpen && local) {
+    return (
+      <ProjectSettingsView
+        project={local}
+        onChange={setLocal}
+        onBack={() => setSettingsOpen(false)}
+      />
+    );
   }
 
   const save = async (project: ProjectFile) => {
@@ -436,6 +448,7 @@ function Workspace({
         setLocal(null);
       }}
       onResults={() => setStatsId(local.id)}
+      onSettings={() => setSettingsOpen(true)}
     />
   );
 }
@@ -450,6 +463,7 @@ function Studio({
   onPublish,
   onBack,
   onResults,
+  onSettings,
 }: {
   project: ProjectFile;
   trial: boolean;
@@ -460,6 +474,7 @@ function Studio({
   onPublish: () => void;
   onBack: () => void;
   onResults: () => void;
+  onSettings: () => void;
 }) {
   const [slideIndex, setSlideIndex] = useState(0);
   const [tool, setTool] = useState<ToolId>("select");
@@ -509,6 +524,27 @@ function Studio({
     setSelectedId(null);
   };
 
+  const duplicateSlide = () => {
+    if (!slide) return;
+    const copy = structuredClone(slide);
+    copy.id = crypto.randomUUID();
+    copy.title = `${slide.title || "Slide"} copy`;
+    copy.elements = copy.elements.map((element) => ({ ...element, id: crypto.randomUUID() }));
+    const slides = [...project.slides];
+    slides.splice(slideIndex + 1, 0, copy);
+    updateSlides(slides);
+    setSlideIndex(slideIndex + 1);
+    setSelectedId(null);
+  };
+
+  const removeSlide = () => {
+    if (project.slides.length < 2) return;
+    const slides = project.slides.filter((_, index) => index !== slideIndex);
+    updateSlides(slides);
+    setSlideIndex(Math.max(0, slideIndex - 1));
+    setSelectedId(null);
+  };
+
   const placeTool = (type: string) => {
     if (!slide) return;
     const element = createElement(type, slide.elements.length);
@@ -550,6 +586,7 @@ function Studio({
         <span className="status">{Math.round(zoom * 100)}%</span>
         <button className="ghost" type="button" onClick={() => setZoom((value) => Math.min(1.6, value + 0.1))}>+</button>
         <button className="ghost" type="button" onClick={onSave}>Save</button>
+        <button className="ghost" type="button" onClick={onSettings}>Settings</button>
         <button className="ghost" type="button" onClick={onResults}>Results</button>
         <button className="solid" type="button" onClick={onPublish}>Publish</button>
       </header>
@@ -598,7 +635,9 @@ function Studio({
             ))}
           </div>
           <div className="row-actions">
-            <button className="ghost" type="button" onClick={addSlide}>Add slide</button>
+            <button className="ghost" type="button" onClick={addSlide}>Add</button>
+            <button className="ghost" type="button" onClick={duplicateSlide}>Duplicate</button>
+            <button className="ghost" type="button" onClick={removeSlide} disabled={project.slides.length < 2}>Delete</button>
           </div>
           <div className="side-head">Layers</div>
           <div className="layers">
@@ -749,6 +788,12 @@ function Studio({
                   setSelectedId(null);
                 }}
               />
+            ) : slide ? (
+              <SlideInspector
+                slide={slide}
+                canvas={canvas}
+                onChange={updateSlide}
+              />
             ) : (
               <p className="status">Select a card on the canvas to edit its content, colors, and size here.</p>
             )}
@@ -756,6 +801,83 @@ function Studio({
         </aside>
       </div>
     </div>
+  );
+}
+
+function SlideInspector({
+  slide,
+  canvas,
+  onChange,
+}: {
+  slide: Slide;
+  canvas: { width: number; height: number };
+  onChange: (patch: Partial<Slide>) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <p className="kind">Slide</p>
+      <label className="field">
+        Slide type
+        <select value={slide.type} onChange={(event) => onChange({ type: event.target.value })}>
+          <option value="lesson">Lesson</option>
+          <option value="quiz">Quiz</option>
+          <option value="result">Result</option>
+        </select>
+      </label>
+      <label className="field">
+        Background
+        <input type="color" value={slide.backgroundColor || "#ffffff"} onChange={(event) => onChange({ backgroundColor: event.target.value })} />
+      </label>
+      <div className="field">
+        Background photo
+        {slide.backgroundImage ? <img className="media-preview" src={slide.backgroundImage} alt="" /> : null}
+        <input
+          type="file"
+          accept="image/*"
+          disabled={busy}
+          onChange={async (event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (!file) return;
+            setBusy(true);
+            setError(null);
+            try {
+              onChange({ backgroundImage: await uploadMedia(file, "backgrounds") });
+            } catch (err) {
+              setError(err instanceof Error ? err.message : "Could not upload that photo.");
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+        {slide.backgroundImage ? (
+          <button className="ghost" type="button" onClick={() => onChange({ backgroundImage: "" })}>Remove photo</button>
+        ) : null}
+        <small>{busy ? "Uploading…" : "Upload from this computer."}</small>
+        {error ? <span className="error">{error}</span> : null}
+      </div>
+      <div className="grid-2">
+        <label className="field">
+          Canvas W
+          <input
+            type="number"
+            value={canvas.width}
+            onChange={(event) => onChange({ settings: { ...slide.settings, previewCanvasWidth: Number(event.target.value) || canvas.width } })}
+          />
+        </label>
+        <label className="field">
+          Canvas H
+          <input
+            type="number"
+            value={canvas.height}
+            onChange={(event) => onChange({ settings: { ...slide.settings, previewCanvasHeight: Number(event.target.value) || canvas.height } })}
+          />
+        </label>
+      </div>
+      <p className="status">Select a card to edit its content. Player chrome, quiz rules, and theme are in Settings.</p>
+    </>
   );
 }
 

@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { contentRecord, type SlideElement } from "@/lib/model";
 import { libraryItem } from "@/lib/library";
+import { uploadMedia, type UploadKind } from "@/lib/media";
 
 export function CardFace({ element }: { element: SlideElement }) {
   const c = contentRecord(element.content) ?? {};
@@ -54,10 +56,23 @@ export function CardFace({ element }: { element: SlideElement }) {
     );
   }
   if (type === "video") {
-    return <div className="face face-video"><span>▶</span><p>{str(c, ["caption", "title"]) || "Video"}</p></div>;
+    const url = str(c, ["url"]);
+    return (
+      <div className="face face-video">
+        {url ? <video src={url} muted playsInline /> : <span>▶</span>}
+        <p>{str(c, ["caption", "title"]) || (url ? "Video" : "Upload a video")}</p>
+      </div>
+    );
   }
   if (type === "audio") {
-    return <div className="face face-audio"><span>🔊</span><div className="wave" /><p>{str(c, ["caption"]) || "Audio"}</p></div>;
+    const url = str(c, ["url"]);
+    return (
+      <div className="face face-audio">
+        {url ? <audio src={url} /> : <span>🔊</span>}
+        {!url ? <div className="wave" /> : null}
+        <p>{str(c, ["caption"]) || (url ? "Audio" : "Upload audio")}</p>
+      </div>
+    );
   }
   if (type === "multiple-choice" || type === "live-poll" || type === "best-explanation" || type === "shape-guess") {
     const choices = options.length ? options : items.map((item) => item.text);
@@ -282,15 +297,61 @@ export function CardInspector({
       {stringField(c, ["optionB"], "Option B", set)}
       {stringField(c, ["trueLabel"], "True label", set)}
       {stringField(c, ["falseLabel"], "False label", set)}
-      {stringField(c, ["url"], "Image / media URL", set)}
-      {Array.isArray(c.items) ? (
+      {stringField(c, ["answer"], "Correct answer", set)}
+      {stringField(c, ["alt"], "Alt text", set)}
+      {MEDIA_TYPES.has(element.type) ? (
+        <MediaField
+          kind={element.type === "video" ? "videos" : element.type === "audio" ? "audio" : "images"}
+          url={str(c, ["url", "imageUrl"])}
+          onUrl={(url, fileName) => set({ url, imageUrl: url, fileName: fileName ?? c.fileName })}
+        />
+      ) : null}
+      {typeof c.correctAnswer === "boolean" ? (
         <label className="field">
-          Items
-          <textarea
-            value={rows(c.items).map((item) => item.text).join("\n")}
-            onChange={(event) => set({ items: event.target.value.split("\n").map((text, index) => ({ ...(rows(c.items)[index] ?? {}), text })) })}
-          />
+          Correct answer
+          <select value={c.correctAnswer ? "true" : "false"} onChange={(event) => set({ correctAnswer: event.target.value === "true" })}>
+            <option value="true">True</option>
+            <option value="false">False</option>
+          </select>
         </label>
+      ) : null}
+      {Array.isArray(c.items) ? (
+        hasCorrectFlag(c.items) ? (
+          <div className="field">
+            Choices
+            {(c.items as Array<Record<string, unknown>>).map((item, index) => (
+              <label className="field check" key={String(item.id ?? index)}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(item.isCorrect)}
+                  onChange={(event) => {
+                    const items = (c.items as Array<Record<string, unknown>>).map((row, rowIndex) =>
+                      rowIndex === index ? { ...row, isCorrect: event.target.checked } : row,
+                    );
+                    set({ items, options: items.map((row) => String(row.text ?? "")), correctIndices: items.flatMap((row, rowIndex) => row.isCorrect ? [rowIndex] : []) });
+                  }}
+                />
+                <input
+                  value={String(item.text ?? item.title ?? "")}
+                  onChange={(event) => {
+                    const items = (c.items as Array<Record<string, unknown>>).map((row, rowIndex) =>
+                      rowIndex === index ? { ...row, text: event.target.value } : row,
+                    );
+                    set({ items, options: items.map((row) => String(row.text ?? "")) });
+                  }}
+                />
+              </label>
+            ))}
+          </div>
+        ) : (
+          <label className="field">
+            Items
+            <textarea
+              value={rows(c.items).map((item) => item.text).join("\n")}
+              onChange={(event) => set({ items: event.target.value.split("\n").map((text, index) => ({ ...(rows(c.items)[index] ?? {}), text })) })}
+            />
+          </label>
+        )
       ) : null}
       {Array.isArray(c.options) ? (
         <label className="field">
@@ -411,4 +472,53 @@ function rows(value: unknown): Array<{ text: string; extra?: string; icon?: stri
 
 function toColor(value: string) {
   return /^#[0-9a-fA-F]{6}$/.test(value) ? value : "#ffffff";
+}
+
+const MEDIA_TYPES = new Set(["image", "video", "audio", "hotspot-image", "guided-screenshot"]);
+
+function hasCorrectFlag(items: unknown) {
+  return Array.isArray(items) && items.some((item) => item && typeof item === "object" && "isCorrect" in item);
+}
+
+function MediaField({
+  kind,
+  url,
+  onUrl,
+}: {
+  kind: UploadKind;
+  url: string;
+  onUrl: (url: string, fileName?: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const accept = kind === "videos" ? "video/*" : kind === "audio" ? "audio/*" : "image/*";
+  return (
+    <div className="field">
+      {kind === "videos" ? "Video" : kind === "audio" ? "Audio" : "Image"}
+      {url && kind !== "audio" && kind !== "videos" ? <img className="media-preview" src={url} alt="" /> : null}
+      {url && kind === "videos" ? <video className="media-preview" src={url} muted /> : null}
+      <input value={url} placeholder="https://… or upload below" onChange={(event) => onUrl(event.target.value)} />
+      <input
+        type="file"
+        accept={accept}
+        disabled={busy}
+        onChange={async (event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (!file) return;
+          setBusy(true);
+          setError(null);
+          try {
+            onUrl(await uploadMedia(file, kind), file.name);
+          } catch (err) {
+            setError(err instanceof Error ? err.message : "Could not upload that file.");
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
+      <small>{busy ? "Uploading…" : "Upload from this computer, or paste a URL."}</small>
+      {error ? <span className="error">{error}</span> : null}
+    </div>
+  );
 }

@@ -1,3 +1,5 @@
+import { DEFAULT_LESSON_SETTINGS } from "./lesson-settings";
+
 export type SlideElement = {
   id: string;
   type: string;
@@ -116,10 +118,10 @@ export function blankProject(name: string): ProjectFile {
     id: crypto.randomUUID(),
     name: name.trim() || "Untitled",
     type: "lesson",
-    theme: "modern",
+    theme: DEFAULT_LESSON_SETTINGS.theme,
     status: "draft",
     version: 1,
-    settings: {},
+    settings: { ...DEFAULT_LESSON_SETTINGS },
     slides: [
       {
         id: crypto.randomUUID(),

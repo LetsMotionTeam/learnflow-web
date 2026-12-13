@@ -277,13 +277,13 @@ export function defaultContent(type: string, label: string): Record<string, unkn
     case "decision-simulator":
       return { title: "Decision", description: "Pick a path, then see what it teaches.", optionA: "Ask for data", optionB: "Ship tonight" };
     case "hotspot-image":
-      return { title: "Hotspot image", description: "Tap the markers to learn each region." };
+      return { title: "Hotspot image", description: "Tap the markers to learn each region.", url: "", alt: "Hotspot image" };
     case "click-sequence":
       return { title: "Click sequence", items: [{ text: "Open settings" }, { text: "Choose privacy" }, { text: "Save" }] };
     case "case-study":
       return { title: "Case study", description: "A short scene, then a decision.", body: "What would you do first?" };
     case "guided-screenshot":
-      return { title: "Guided screenshot", description: "Walk through the screen in order." };
+      return { title: "Guided screenshot", description: "Walk through the screen in order.", url: "", alt: "Screenshot" };
     case "reflection-journal":
       return { title: "Reflection", description: "Write one thing you will try tomorrow." };
     case "confidence-check":

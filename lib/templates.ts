@@ -1,3 +1,4 @@
+import { DEFAULT_LESSON_SETTINGS } from "./lesson-settings";
 import { blankProject, type ProjectFile, type Slide } from "./model";
 import { placed } from "./tools";
 
@@ -24,7 +25,7 @@ function slide(title: string, type: Slide["type"], elements: Slide["elements"], 
 function project(name: string, slides: Slide[]): ProjectFile {
   const next = blankProject(name);
   next.slides = slides;
-  next.settings = { recipe: true };
+  next.settings = { ...DEFAULT_LESSON_SETTINGS, recipe: true };
   return next;
 }
 
