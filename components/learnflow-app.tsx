@@ -17,8 +17,10 @@ import {
   type SlideElement,
 } from "@/lib/model";
 import { LIBRARY_SECTIONS } from "@/lib/library";
-import { createElement, type ToolId } from "@/lib/tools";
+import { STARTER_TEMPLATES, TEMPLATE_CATEGORIES } from "@/lib/templates";
+import { createElement, RESIZE_HANDLES, resizeFromHandle, type ResizeHandle, type ToolId } from "@/lib/tools";
 import { CardFace, CardInspector } from "@/components/card-view";
+import { CloudResults, TrialResults } from "@/components/results-view";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -207,6 +209,7 @@ function CloudWorkspace() {
         window.open(`${LEARNER_ORIGIN}/preview/${encodeURIComponent(project.id)}`, "_blank", "noopener");
       }}
       leave={() => void signOut()}
+      ResultsView={CloudResults}
     />
   );
 }
@@ -250,6 +253,7 @@ function TrialWorkspace({ onLeave }: { onLeave: () => void }) {
         throw new Error("Publishing needs an account. This trial stays in this browser.");
       }}
       leave={onLeave}
+      ResultsView={TrialResults}
     />
   );
 }
@@ -261,6 +265,7 @@ function Workspace({
   removeProject,
   publishProject,
   leave,
+  ResultsView,
 }: {
   trial: boolean;
   projects: ProjectFile[];
@@ -268,9 +273,12 @@ function Workspace({
   removeProject: (id: string) => Promise<void>;
   publishProject: (project: ProjectFile) => Promise<void>;
   leave: () => void;
+  ResultsView: typeof CloudResults;
 }) {
   const [query, setQuery] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
+  const [statsId, setStatsId] = useState<string | null>(null);
+  const [templateCategory, setTemplateCategory] = useState("All");
   const [local, setLocal] = useState<ProjectFile | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -286,10 +294,13 @@ function Workspace({
     setError(null);
   };
 
-  const createProject = async () => {
-    const name = window.prompt("Project name", "Untitled lesson");
-    if (!name) return;
-    const project = blankProject(name);
+  const createProject = async (seed?: ProjectFile) => {
+    let project = seed;
+    if (!project) {
+      const name = window.prompt("Project name", "Untitled lesson");
+      if (!name) return;
+      project = blankProject(name);
+    }
     setError(null);
     try {
       await upsert(project);
@@ -298,6 +309,11 @@ function Workspace({
       setError(err instanceof Error ? err.message : "Could not create the project.");
     }
   };
+
+  const statsProject = statsId ? projects.find((item) => item.id === statsId) ?? (local?.id === statsId ? local : null) : null;
+  if (statsProject) {
+    return <ResultsView project={statsProject} onBack={() => setStatsId(null)} />;
+  }
 
   const save = async (project: ProjectFile) => {
     const next = touch(project);
@@ -357,6 +373,7 @@ function Workspace({
                 <small>{project.slides?.length ?? 0} slides · {project.status ?? "draft"}</small>
                 <div className="card-actions">
                   <button className="solid" type="button" onClick={() => openProject(project)}>Open</button>
+                  <button className="ghost" type="button" onClick={() => setStatsId(project.id)}>Results</button>
                   <button
                     className="ghost"
                     type="button"
@@ -370,6 +387,34 @@ function Workspace({
                   </button>
                 </div>
               </article>
+            ))}
+          </div>
+          <h2 className="section-title">Ready-made templates</h2>
+          <div className="chips">
+            {TEMPLATE_CATEGORIES.map((category) => (
+              <button
+                key={category}
+                className={templateCategory === category ? "chip on" : "chip"}
+                type="button"
+                onClick={() => setTemplateCategory(category)}
+              >
+                {category}
+              </button>
+            ))}
+          </div>
+          <div className="cards">
+            {STARTER_TEMPLATES.filter((item) => templateCategory === "All" || item.category === templateCategory).map((item) => (
+              <button
+                key={item.id}
+                className="template-card"
+                type="button"
+                onClick={() => void createProject(item.build())}
+              >
+                <span className="template-emoji">{item.emoji}</span>
+                <strong>{item.name}</strong>
+                <small>{item.slides} slides · {item.category}</small>
+                <span>{item.description}</span>
+              </button>
             ))}
           </div>
         </main>
@@ -390,6 +435,7 @@ function Workspace({
         setOpenId(null);
         setLocal(null);
       }}
+      onResults={() => setStatsId(local.id)}
     />
   );
 }
@@ -403,6 +449,7 @@ function Studio({
   onSave,
   onPublish,
   onBack,
+  onResults,
 }: {
   project: ProjectFile;
   trial: boolean;
@@ -412,12 +459,23 @@ function Studio({
   onSave: () => void;
   onPublish: () => void;
   onBack: () => void;
+  onResults: () => void;
 }) {
   const [slideIndex, setSlideIndex] = useState(0);
   const [tool, setTool] = useState<ToolId>("select");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(0.6);
   const drag = useRef<{ id: string; dx: number; dy: number } | null>(null);
+  const resize = useRef<{
+    id: string;
+    handle: ResizeHandle;
+    startX: number;
+    startY: number;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  } | null>(null);
   const slide = project.slides[slideIndex] ?? project.slides[0];
   const canvas = canvasOf(slide);
   const selected = slide?.elements.find((element) => element.id === selectedId) ?? null;
@@ -492,6 +550,7 @@ function Studio({
         <span className="status">{Math.round(zoom * 100)}%</span>
         <button className="ghost" type="button" onClick={() => setZoom((value) => Math.min(1.6, value + 0.1))}>+</button>
         <button className="ghost" type="button" onClick={onSave}>Save</button>
+        <button className="ghost" type="button" onClick={onResults}>Results</button>
         <button className="solid" type="button" onClick={onPublish}>Publish</button>
       </header>
       {error ? <div className="error" style={{ padding: "6px 12px" }}>{error}</div> : null}
@@ -571,19 +630,17 @@ function Studio({
               onPointerDown={onArtboardPointerDown}
             >
               {slide.elements.map((element) => (
-                <button
+                <div
                   key={element.id}
                   className={element.id === selectedId ? "element selected" : "element"}
-                  type="button"
                   style={{
                     left: element.position.x * zoom,
                     top: element.position.y * zoom,
                     width: element.size.width * zoom,
                     height: element.size.height * zoom,
-                    background: "transparent",
-                    padding: 0,
                   }}
                   onPointerDown={(event) => {
+                    if ((event.target as HTMLElement).closest(".handle")) return;
                     event.stopPropagation();
                     setSelectedId(element.id);
                     setTool("select");
@@ -596,14 +653,15 @@ function Studio({
                     event.currentTarget.setPointerCapture(event.pointerId);
                   }}
                   onPointerMove={(event) => {
+                    if (resize.current) return;
                     if (!drag.current || drag.current.id !== element.id) return;
                     const bounds = event.currentTarget.parentElement?.getBoundingClientRect();
                     const x = (event.clientX - (bounds?.left ?? 0) - drag.current.dx) / zoom;
                     const y = (event.clientY - (bounds?.top ?? 0) - drag.current.dy) / zoom;
                     updateElement(element.id, {
                       position: {
-                        x: Math.round(Math.max(0, x)),
-                        y: Math.round(Math.max(0, y)),
+                        x: Math.round(Math.max(0, Math.min(x, canvas.width - element.size.width))),
+                        y: Math.round(Math.max(0, Math.min(y, canvas.height - element.size.height))),
                       },
                     });
                   }}
@@ -624,7 +682,47 @@ function Studio({
                   >
                     <CardFace element={element} />
                   </div>
-                </button>
+                  {element.id === selectedId
+                    ? RESIZE_HANDLES.map((handle) => (
+                        <span
+                          key={handle}
+                          className={`handle handle-${handle}`}
+                          onPointerDown={(event) => {
+                            event.stopPropagation();
+                            event.preventDefault();
+                            setSelectedId(element.id);
+                            setTool("select");
+                            resize.current = {
+                              id: element.id,
+                              handle,
+                              startX: event.clientX,
+                              startY: event.clientY,
+                              x: element.position.x,
+                              y: element.position.y,
+                              w: element.size.width,
+                              h: element.size.height,
+                            };
+                            event.currentTarget.setPointerCapture(event.pointerId);
+                          }}
+                          onPointerMove={(event) => {
+                            const session = resize.current;
+                            if (!session || session.id !== element.id) return;
+                            const next = resizeFromHandle(
+                              session,
+                              session.handle,
+                              (event.clientX - session.startX) / zoom,
+                              (event.clientY - session.startY) / zoom,
+                              canvas,
+                            );
+                            updateElement(session.id, next);
+                          }}
+                          onPointerUp={() => {
+                            resize.current = null;
+                          }}
+                        />
+                      ))
+                    : null}
+                </div>
               ))}
             </div>
           ) : null}
