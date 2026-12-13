@@ -1,244 +1,414 @@
-import type { FormEvent } from "react";
 import { contentRecord, type SlideElement } from "@/lib/model";
 import { libraryItem } from "@/lib/library";
 
 export function CardFace({ element }: { element: SlideElement }) {
-  const record = contentRecord(element.content) ?? {};
-  const title = textOf(record, ["title", "text", "question", "label", "frontText"]);
-  const detail = textOf(record, ["description", "body", "caption", "author", "backText"]);
-  const icon = libraryItem(element.type)?.icon ?? "▢";
+  const c = contentRecord(element.content) ?? {};
+  const title = str(c, ["title", "text", "question", "label", "frontText"]);
+  const detail = str(c, ["description", "body", "caption", "hint", "author"]);
+  const icon = typeof c.icon === "string" ? c.icon : libraryItem(element.type)?.icon ?? "▢";
+  const items = rows(c.items ?? c.entries ?? c.achievements ?? c.steps);
+  const options = strings(c.options);
+  const type = element.type;
 
-  if (element.type === "heading") {
-    return <div className="face face-heading"><h2>{title || "Heading"}</h2></div>;
+  if (type === "heading") {
+    return <div className="face face-heading"><h2 style={{ color: str(c, ["color"]) || undefined }}>{title || "Heading"}</h2></div>;
   }
-  if (element.type === "text") {
-    return <div className="face face-text"><p>{title || "Text"}</p></div>;
+  if (type === "text") {
+    return <div className="face face-text"><p style={{ color: str(c, ["color"]) || undefined }}>{title || "Text"}</p></div>;
   }
-  if (element.type === "button") {
-    return <div className="face face-button"><span>{textOf(record, ["label", "text"]) || "Continue"}</span></div>;
-  }
-  if (element.type === "divider") {
-    return <div className="face face-divider" />;
-  }
-  if (element.type === "quote") {
+  if (type === "button") {
     return (
-      <blockquote className="face face-quote">
-        <p>{textOf(record, ["text"]) || "Quote"}</p>
-        <cite>{textOf(record, ["author"])}</cite>
-      </blockquote>
-    );
-  }
-  if (element.type === "image" || element.type === "hotspot-image" || element.type === "guided-screenshot") {
-    const url = textOf(record, ["url", "imageUrl"]);
-    return (
-      <figure className="face face-image">
-        {url ? <img src={url} alt={textOf(record, ["alt", "imageAlt"]) || "Image"} /> : <div className="face-placeholder">{icon} Image</div>}
-        <figcaption>{textOf(record, ["caption", "title"])}</figcaption>
-      </figure>
-    );
-  }
-  if (element.type === "multiple-choice" || element.type === "live-poll") {
-    const options = stringList(record.options ?? record.items);
-    return (
-      <div className="face face-quiz">
-        <strong>{textOf(record, ["question", "title"]) || "Question"}</strong>
-        <ul>{options.map((option) => <li key={option}>{option}</li>)}</ul>
+      <div className="face face-button" style={{ background: str(c, ["fill"]) || "#111827" }}>
+        <span style={{ color: str(c, ["color"]) || "#fff" }}>{str(c, ["label"]) || "Continue"}</span>
       </div>
     );
   }
-  if (element.type === "true-false") {
+  if (type === "divider") {
+    return <div className="face face-divider"><span style={{ background: str(c, ["color"]) || "#cbd5e1", height: Number(c.thicknessPx) || 2 }} /></div>;
+  }
+  if (type === "quote") {
     return (
-      <div className="face face-quiz">
-        <strong>{textOf(record, ["question"]) || "True or false"}</strong>
-        <div className="face-choices">
-          <span>{textOf(record, ["trueLabel"]) || "True"}</span>
-          <span>{textOf(record, ["falseLabel"]) || "False"}</span>
+      <blockquote className="face face-quote">
+        <i style={{ background: str(c, ["accentColor"]) || "#6366f1" }} />
+        <div>
+          <p>{str(c, ["text"]) || "Quote"}</p>
+          {str(c, ["author"]) ? <cite>— {str(c, ["author"])}</cite> : null}
+        </div>
+      </blockquote>
+    );
+  }
+  if (type === "image" || type === "hotspot-image" || type === "guided-screenshot") {
+    const url = str(c, ["url", "imageUrl"]);
+    return (
+      <figure className={`face face-image ${type === "hotspot-image" ? "hotspots" : ""}`}>
+        {url ? <img src={url} alt={str(c, ["alt"]) || "Image"} /> : <div className="face-placeholder">{icon}<span>{title || "Drop an image"}</span></div>}
+        {type === "hotspot-image" ? (
+          <>
+            <span className="hot" />
+            <span className="hot h2" />
+            <span className="hot h3" />
+          </>
+        ) : null}
+        <figcaption>{str(c, ["caption", "title"])}</figcaption>
+      </figure>
+    );
+  }
+  if (type === "video") {
+    return <div className="face face-video"><span>▶</span><p>{str(c, ["caption", "title"]) || "Video"}</p></div>;
+  }
+  if (type === "audio") {
+    return <div className="face face-audio"><span>🔊</span><div className="wave" /><p>{str(c, ["caption"]) || "Audio"}</p></div>;
+  }
+  if (type === "multiple-choice" || type === "live-poll" || type === "best-explanation" || type === "shape-guess") {
+    const choices = options.length ? options : items.map((item) => item.text);
+    return (
+      <div className={`face face-quiz ${type}`}>
+        <strong>{str(c, ["question", "title"]) || "Question"}</strong>
+        <ol>{choices.slice(0, 5).map((choice) => <li key={choice}>{choice}</li>)}</ol>
+      </div>
+    );
+  }
+  if (type === "true-false") {
+    return (
+      <div className="face face-tf">
+        <strong>{str(c, ["question"]) || "True or false?"}</strong>
+        <div className="tf-row">
+          <span className="yes">{str(c, ["trueLabel"]) || "True"}</span>
+          <span className="no">{str(c, ["falseLabel"]) || "False"}</span>
         </div>
       </div>
     );
   }
-  if (element.type === "list" || element.type === "accordion" || element.type === "quest-checklist" || element.type === "safety-checklist") {
-    const items = stringList(record.items);
+  if (type === "list" || type === "accordion" || type === "quest-checklist" || type === "safety-checklist" || type === "drag-reorder" || type === "sorting-challenge" || type === "click-sequence" || type === "hint-ladder" || type === "process-unlock") {
     return (
-      <div className="face face-list">
-        <strong>{textOf(record, ["title"]) || libraryItem(element.type)?.label}</strong>
-        <ul>{items.map((item) => <li key={item}>{item}</li>)}</ul>
+      <div className={`face face-list ${type}`}>
+        <strong>{str(c, ["title"]) || libraryItem(type)?.label}</strong>
+        <ul>{(items.length ? items : [{ text: "Item" }]).slice(0, 6).map((item, index) => (
+          <li key={`${item.text}-${index}`}><em>{type === "accordion" || type === "process-unlock" ? "▸" : type.includes("check") ? "☐" : String(index + 1)}</em>{item.text}</li>
+        ))}</ul>
       </div>
     );
   }
-  if (element.type === "flashcard") {
+  if (type === "flashcard") {
     return (
-      <div className="face face-flash">
+      <div className="face face-flash" style={{ background: str(c, ["frontBackground"]) || "#f1f5f9" }}>
         <small>Front</small>
-        <strong>{textOf(record, ["frontText"]) || "Question"}</strong>
+        <strong>{str(c, ["frontText"]) || "Question"}</strong>
+        <hr />
         <small>Back</small>
-        <p>{textOf(record, ["backText"]) || "Answer"}</p>
+        <p>{str(c, ["backText"]) || "Answer"}</p>
       </div>
     );
   }
-  if (element.type === "progress" || element.type === "xp-meter" || element.type === "evidence-meter") {
-    const value = typeof record.value === "number" ? record.value : 40;
+  if (type === "fill-blank" || type === "drag-word-fill") {
+    const sentence = str(c, ["sentence"]) || "The idea is ___.";
     return (
-      <div className="face face-progress">
-        <strong>{title || "Progress"}</strong>
-        <div className="bar"><span style={{ width: `${Math.max(0, Math.min(100, value))}%` }} /></div>
+      <div className="face face-blank">
+        <small>{str(c, ["promptLabel", "title"]) || "Fill in the blank"}</small>
+        <p>{sentence.replace("___", "  ")}</p>
+        <span className="blank-line" />
       </div>
     );
+  }
+  if (type === "progress" || type === "xp-meter" || type === "evidence-meter" || type === "confidence-check") {
+    const value = num(c, ["value", "currentXp"], 40);
+    const max = num(c, ["max", "nextLevelXp"], 100);
+    const pct = Math.max(0, Math.min(100, (value / max) * 100));
+    return (
+      <div className={`face face-progress ${type}`}>
+        <div className="row"><strong>{title || "Progress"}</strong><small>{Math.round(pct)}%</small></div>
+        <div className="bar"><span style={{ width: `${pct}%`, background: str(c, ["barColor"]) || (type === "xp-meter" ? "#7c3aed" : "#2563eb") }} /></div>
+        {type === "xp-meter" ? <small>Level {String(c.level ?? 1)}</small> : null}
+      </div>
+    );
+  }
+  if (type === "badge") {
+    return <div className="face face-badge"><span>{icon}</span><strong>{title || "Badge"}</strong></div>;
+  }
+  if (type === "rating") {
+    const max = num(c, ["max"], 5);
+    const value = num(c, ["value"], 3);
+    return (
+      <div className="face face-rating">
+        <strong>{str(c, ["question", "title"]) || "Rate this"}</strong>
+        <div className="stars">{Array.from({ length: max }, (_, index) => <span key={index}>{index < value ? "★" : "☆"}</span>)}</div>
+      </div>
+    );
+  }
+  if (type === "streak-tracker") {
+    return <div className="face face-streak"><span>🔥</span><b>{String(c.streakDays ?? 5)}</b><p>{title || "Streak"}</p></div>;
+  }
+  if (type === "leaderboard") {
+    return (
+      <div className="face face-board">
+        <strong>{title || "Leaderboard"}</strong>
+        <ol>{items.slice(0, 5).map((item, index) => <li key={item.text}><i>{index + 1}</i>{item.text}<b>{item.extra}</b></li>)}</ol>
+      </div>
+    );
+  }
+  if (type === "achievement-grid") {
+    return (
+      <div className="face face-grid">
+        <strong>{title || "Achievements"}</strong>
+        <div className="pips">{items.slice(0, 6).map((item) => <span key={item.text} className={item.extra === "true" ? "on" : ""}>{item.icon || "🎖️"}<small>{item.text}</small></span>)}</div>
+      </div>
+    );
+  }
+  if (type === "lucky-spin" || type === "triple-slots") {
+    return (
+      <div className="face face-spin">
+        <div className="wheel">{type === "triple-slots" ? "🍒 7️⃣ 🍀" : "🎡"}</div>
+        <strong>{title || "Spin"}</strong>
+      </div>
+    );
+  }
+  if (type === "connect-pairs" || type === "category-drops" || type === "signal-sort") {
+    return (
+      <div className="face face-pairs">
+        <strong>{title || "Match"}</strong>
+        <div className="cols">
+          <ul>{items.slice(0, 4).map((item) => <li key={`l-${item.text}`}>{item.text}</li>)}</ul>
+          <ul>{items.slice(0, 4).map((item) => <li key={`r-${item.extra}`}>{item.extra || str(c, ["optionB"]) || "Pair"}</li>)}</ul>
+        </div>
+      </div>
+    );
+  }
+  if (type === "scenario-branch" || type === "decision-simulator" || type === "tradeoff-teach" || type === "tone-picker") {
+    return (
+      <div className="face face-branch">
+        <strong>{title}</strong>
+        <p>{detail}</p>
+        <div className="tf-row">
+          <span>{str(c, ["optionA"]) || options[0] || "Option A"}</span>
+          <span>{str(c, ["optionB"]) || options[1] || "Option B"}</span>
+        </div>
+      </div>
+    );
+  }
+  if (type === "memory-match") {
+    const tiles = options.length ? options : ["A", "B", "C", "D"];
+    return (
+      <div className="face face-memory">
+        <strong>{title || "Memory"}</strong>
+        <div className="tiles">{tiles.slice(0, 8).map((tile) => <span key={tile}>{tile}</span>)}</div>
+      </div>
+    );
+  }
+  if (type === "mystery-boxes") {
+    return (
+      <div className="face face-boxes">
+        <strong>{title || "Mystery boxes"}</strong>
+        <div className="boxes">{(options.length ? options : ["A", "B", "C"]).slice(0, 3).map((box) => <span key={box}>📦</span>)}</div>
+      </div>
+    );
+  }
+  if (type === "reaction-tap" || type === "combo-smash") {
+    return <div className="face face-tap"><div className="pad" /><strong>{title}</strong><p>{detail}</p></div>;
+  }
+  if (type === "fortune-cookie" || type === "emoji-party") {
+    return <div className="face face-fun">{type === "emoji-party" ? <p className="burst">{str(c, ["text"]) || "🎉✨🦄"}</p> : <p>🥠 {str(c, ["text"]) || title}</p>}<strong>{title}</strong></div>;
+  }
+  if (type === "myth-fact-tags") {
+    return (
+      <div className="face face-tags">
+        <strong>{title || "Myth or fact"}</strong>
+        {items.slice(0, 3).map((item) => <p key={item.text}><b>{item.extra || "Tag"}</b> {item.text}</p>)}
+      </div>
+    );
+  }
+  if (type === "spot-bug") {
+    return <div className="face face-bug"><strong>{title || "Spot the bug"}</strong><p>{str(c, ["text"]) || detail}</p></div>;
+  }
+  if (type === "reflection-journal" || type === "case-study") {
+    return (
+      <article className="face face-journal">
+        <small>{type === "case-study" ? "Case" : "Journal"}</small>
+        <strong>{title}</strong>
+        <p>{detail}</p>
+      </article>
+    );
+  }
+  if (type === "lens-toggle") {
+    return (
+      <div className="face face-lenses">
+        <strong>{title || "Lenses"}</strong>
+        <div className="chips">{(options.length ? options : ["User", "Business", "Craft"]).map((lens) => <span key={lens}>{lens}</span>)}</div>
+      </div>
+    );
+  }
+  if (type === "design-rough") {
+    return <div className="face face-shape" style={{ background: str(c, ["fill"]) || "#94a3b833", borderColor: str(c, ["stroke"]) || "#1e293b" }} />;
   }
 
   return (
     <article className="face face-card">
-      <header>
-        <span>{typeof record.icon === "string" ? record.icon : icon}</span>
-        <strong>{title || libraryItem(element.type)?.label || element.type}</strong>
-      </header>
+      <header><span>{icon}</span><strong>{title || libraryItem(type)?.label || type}</strong></header>
       {detail ? <p>{detail}</p> : null}
     </article>
   );
 }
 
-export function ExpandEditor({
+export function CardInspector({
   element,
   onChange,
-  onClose,
+  onDelete,
 }: {
   element: SlideElement;
   onChange: (patch: Partial<SlideElement>) => void;
-  onClose: () => void;
+  onDelete: () => void;
 }) {
-  const record = contentRecord(element.content) ?? {};
-
-  const setField = (key: string, value: unknown) => {
-    onChange({ content: { ...record, [key]: value } });
-  };
+  const c = contentRecord(element.content) ?? {};
+  const set = (patch: Record<string, unknown>) => onChange({ content: { ...c, ...patch } });
+  const fill = element.style?.backgroundColor || "#ffffff";
+  const textColor = element.style?.color || "#111827";
 
   return (
-    <div className="expand" role="dialog" aria-label="Expand card">
-      <div className="expand-bar">
-        <strong>{libraryItem(element.type)?.label ?? element.type}</strong>
-        <span>Expanded editor</span>
-        <div className="spacer" />
-        <button className="solid" type="button" onClick={onClose}>Done</button>
+    <>
+      <p className="kind">{libraryItem(element.type)?.label ?? element.type}</p>
+      {stringField(c, ["title"], "Title", set)}
+      {stringField(c, ["question"], "Question", set)}
+      {stringField(c, ["text"], "Text", set)}
+      {stringField(c, ["label"], "Label", set)}
+      {stringField(c, ["description"], "Description", set)}
+      {stringField(c, ["body"], "Body", set)}
+      {stringField(c, ["author"], "Author", set)}
+      {stringField(c, ["caption"], "Caption", set)}
+      {stringField(c, ["frontText"], "Front", set)}
+      {stringField(c, ["backText"], "Back", set)}
+      {stringField(c, ["sentence"], "Sentence", set)}
+      {stringField(c, ["hint"], "Hint", set)}
+      {stringField(c, ["icon"], "Icon", set)}
+      {stringField(c, ["optionA"], "Option A", set)}
+      {stringField(c, ["optionB"], "Option B", set)}
+      {stringField(c, ["trueLabel"], "True label", set)}
+      {stringField(c, ["falseLabel"], "False label", set)}
+      {stringField(c, ["url"], "Image / media URL", set)}
+      {Array.isArray(c.items) ? (
+        <label className="field">
+          Items
+          <textarea
+            value={rows(c.items).map((item) => item.text).join("\n")}
+            onChange={(event) => set({ items: event.target.value.split("\n").map((text, index) => ({ ...(rows(c.items)[index] ?? {}), text })) })}
+          />
+        </label>
+      ) : null}
+      {Array.isArray(c.options) ? (
+        <label className="field">
+          Options
+          <textarea value={(c.options as unknown[]).map(String).join("\n")} onChange={(event) => set({ options: event.target.value.split("\n") })} />
+        </label>
+      ) : null}
+      {typeof c.value === "number" ? (
+        <label className="field">
+          Value
+          <input type="number" value={c.value} onChange={(event) => set({ value: Number(event.target.value) })} />
+        </label>
+      ) : null}
+      {typeof c.streakDays === "number" ? (
+        <label className="field">
+          Streak days
+          <input type="number" value={c.streakDays} onChange={(event) => set({ streakDays: Number(event.target.value) })} />
+        </label>
+      ) : null}
+      <label className="field">
+        Fill
+        <input type="color" value={toColor(typeof c.fill === "string" ? c.fill : fill)} onChange={(event) => {
+          onChange({
+            content: { ...c, fill: event.target.value },
+            style: { ...element.style, backgroundColor: event.target.value },
+          });
+        }} />
+      </label>
+      {typeof c.accentColor === "string" ? (
+        <label className="field">
+          Accent
+          <input type="color" value={toColor(c.accentColor)} onChange={(event) => set({ accentColor: event.target.value })} />
+        </label>
+      ) : null}
+      {typeof c.barColor === "string" ? (
+        <label className="field">
+          Bar
+          <input type="color" value={toColor(c.barColor)} onChange={(event) => set({ barColor: event.target.value })} />
+        </label>
+      ) : null}
+      {typeof c.frontBackground === "string" ? (
+        <label className="field">
+          Front color
+          <input type="color" value={toColor(c.frontBackground)} onChange={(event) => set({ frontBackground: event.target.value })} />
+        </label>
+      ) : null}
+      {typeof c.backBackground === "string" ? (
+        <label className="field">
+          Back color
+          <input type="color" value={toColor(c.backBackground)} onChange={(event) => set({ backBackground: event.target.value })} />
+        </label>
+      ) : null}
+      <label className="field">
+        Text color
+        <input type="color" value={toColor(typeof c.color === "string" ? c.color : textColor)} onChange={(event) => {
+          onChange({
+            content: { ...c, color: event.target.value },
+            style: { ...element.style, color: event.target.value },
+          });
+        }} />
+      </label>
+      <div className="grid-2">
+        <label className="field">X<input type="number" value={element.position.x} onChange={(event) => onChange({ position: { ...element.position, x: Number(event.target.value) } })} /></label>
+        <label className="field">Y<input type="number" value={element.position.y} onChange={(event) => onChange({ position: { ...element.position, y: Number(event.target.value) } })} /></label>
+        <label className="field">W<input type="number" value={element.size.width} onChange={(event) => onChange({ size: { ...element.size, width: Number(event.target.value) } })} /></label>
+        <label className="field">H<input type="number" value={element.size.height} onChange={(event) => onChange({ size: { ...element.size, height: Number(event.target.value) } })} /></label>
       </div>
-      <div className="expand-body">
-        <div className="expand-stage">
-          <div
-            className="expand-card"
-            style={{
-              width: element.size.width,
-              height: element.size.height,
-              background: element.style?.backgroundColor || "#ffffff",
-              borderRadius: element.style?.borderRadius ?? 16,
-            }}
-          >
-            <CardFace element={element} />
-          </div>
-        </div>
-        <form className="expand-fields" onSubmit={(event: FormEvent) => event.preventDefault()}>
-          {Object.entries(record).map(([key, value]) => (
-            <Field key={key} name={key} value={value} onChange={(next) => setField(key, next)} />
-          ))}
-        </form>
-      </div>
-    </div>
+      <button className="ghost" type="button" onClick={onDelete}>Delete layer</button>
+    </>
   );
 }
 
-function Field({
-  name,
-  value,
-  onChange,
-}: {
-  name: string;
-  value: unknown;
-  onChange: (value: unknown) => void;
-}) {
-  const label = name.replace(/([A-Z])/g, " $1");
-  if (typeof value === "boolean") {
-    return (
-      <label className="field check">
-        <input type="checkbox" checked={value} onChange={(event) => onChange(event.target.checked)} />
-        {label}
-      </label>
-    );
-  }
-  if (typeof value === "number") {
-    return (
-      <label className="field">
-        {label}
-        <input type="number" value={value} onChange={(event) => onChange(Number(event.target.value))} />
-      </label>
-    );
-  }
-  if (typeof value === "string") {
-    const long = value.length > 48 || name === "body" || name === "description" || name === "question";
-    return (
-      <label className="field">
-        {label}
-        {long ? (
-          <textarea value={value} onChange={(event) => onChange(event.target.value)} />
-        ) : (
-          <input value={value} onChange={(event) => onChange(event.target.value)} />
-        )}
-      </label>
-    );
-  }
-  if (Array.isArray(value) && value.every((item) => typeof item === "string")) {
-    return (
-      <label className="field">
-        {label}
-        <textarea
-          value={value.join("\n")}
-          onChange={(event) => onChange(event.target.value.split("\n").filter((line) => line.trim()))}
-        />
-      </label>
-    );
-  }
-  if (Array.isArray(value) && value.every((item) => item && typeof item === "object")) {
-    return (
-      <div className="field">
-        <span>{label}</span>
-        {value.map((item, index) => {
-          const row = item as Record<string, unknown>;
-          const textKey = ["text", "title", "label", "content"].find((key) => typeof row[key] === "string") ?? "text";
-          return (
-            <input
-              key={String(row.id ?? index)}
-              value={String(row[textKey] ?? "")}
-              onChange={(event) => {
-                const next = value.map((entry, entryIndex) =>
-                  entryIndex === index ? { ...(entry as Record<string, unknown>), [textKey]: event.target.value } : entry,
-                );
-                onChange(next);
-              }}
-            />
-          );
-        })}
-      </div>
-    );
-  }
-  return null;
+function stringField(c: Record<string, unknown>, keys: string[], label: string, set: (patch: Record<string, unknown>) => void) {
+  const key = keys.find((item) => typeof c[item] === "string");
+  if (!key) return null;
+  const value = String(c[key]);
+  const long = value.length > 42 || key === "body" || key === "description" || key === "question" || key === "text" || key === "sentence";
+  return (
+    <label className="field">
+      {label}
+      {long ? <textarea value={value} onChange={(event) => set({ [key]: event.target.value })} /> : <input value={value} onChange={(event) => set({ [key]: event.target.value })} />}
+    </label>
+  );
 }
 
-function textOf(record: Record<string, unknown>, keys: string[]) {
+function str(record: Record<string, unknown>, keys: string[]) {
   for (const key of keys) {
     if (typeof record[key] === "string" && record[key]) return String(record[key]);
   }
   return "";
 }
 
-function stringList(value: unknown): string[] {
+function num(record: Record<string, unknown>, keys: string[], fallback: number) {
+  for (const key of keys) {
+    if (typeof record[key] === "number") return record[key];
+  }
+  return fallback;
+}
+
+function strings(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
-  return value
-    .map((item) => {
-      if (typeof item === "string") return item;
-      if (item && typeof item === "object") {
-        const row = item as Record<string, unknown>;
-        if (typeof row.text === "string") return row.text;
-        if (typeof row.title === "string") return row.title;
-        if (typeof row.label === "string") return row.label;
-      }
-      return "";
-    })
-    .filter(Boolean);
+  return value.map((item) => typeof item === "string" ? item : "").filter(Boolean);
+}
+
+function rows(value: unknown): Array<{ text: string; extra?: string; icon?: string }> {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => {
+    if (typeof item === "string") return { text: item };
+    if (!item || typeof item !== "object") return { text: "" };
+    const row = item as Record<string, unknown>;
+    return {
+      text: String(row.text ?? row.title ?? row.label ?? row.name ?? ""),
+      extra: row.score != null ? String(row.score) : row.content != null ? String(row.content) : row.earned != null ? String(row.earned) : row.isCorrect != null ? String(row.isCorrect) : undefined,
+      icon: typeof row.icon === "string" ? row.icon : undefined,
+    };
+  }).filter((row) => row.text);
+}
+
+function toColor(value: string) {
+  return /^#[0-9a-fA-F]{6}$/.test(value) ? value : "#ffffff";
 }

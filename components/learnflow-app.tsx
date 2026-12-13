@@ -18,7 +18,7 @@ import {
 } from "@/lib/model";
 import { LIBRARY_SECTIONS } from "@/lib/library";
 import { createElement, type ToolId } from "@/lib/tools";
-import { CardFace, ExpandEditor } from "@/components/card-view";
+import { CardFace, CardInspector } from "@/components/card-view";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -417,7 +417,6 @@ function Studio({
   const [tool, setTool] = useState<ToolId>("select");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(0.6);
-  const [expanded, setExpanded] = useState(false);
   const drag = useRef<{ id: string; dx: number; dy: number } | null>(null);
   const slide = project.slides[slideIndex] ?? project.slides[0];
   const canvas = canvasOf(slide);
@@ -584,11 +583,6 @@ function Studio({
                     background: "transparent",
                     padding: 0,
                   }}
-                  onDoubleClick={(event) => {
-                    event.stopPropagation();
-                    setSelectedId(element.id);
-                    setExpanded(true);
-                  }}
                   onPointerDown={(event) => {
                     event.stopPropagation();
                     setSelectedId(element.id);
@@ -648,9 +642,8 @@ function Studio({
               </label>
             ) : null}
             {selected ? (
-              <Inspector
+              <CardInspector
                 element={selected}
-                onExpand={() => setExpanded(true)}
                 onChange={(patch) => updateElement(selected.id, patch)}
                 onDelete={() => {
                   if (!slide) return;
@@ -659,73 +652,12 @@ function Studio({
                 }}
               />
             ) : (
-              <p className="status">Select a layer, or pick a tool to drop it on the canvas.</p>
+              <p className="status">Select a card on the canvas to edit its content, colors, and size here.</p>
             )}
           </div>
         </aside>
       </div>
-      {expanded && selected ? (
-        <ExpandEditor
-          element={selected}
-          onChange={(patch) => updateElement(selected.id, patch)}
-          onClose={() => setExpanded(false)}
-        />
-      ) : null}
     </div>
-  );
-}
-
-function Inspector({
-  element,
-  onExpand,
-  onChange,
-  onDelete,
-}: {
-  element: SlideElement;
-  onExpand: () => void;
-  onChange: (patch: Partial<SlideElement>) => void;
-  onDelete: () => void;
-}) {
-  return (
-    <>
-      <button className="solid" type="button" onClick={onExpand}>Expand</button>
-      <p className="status">Double-click the card, or use Expand, to edit its content.</p>
-      <div className="grid-2">
-        <label className="field">
-          X
-          <input
-            type="number"
-            value={element.position.x}
-            onChange={(event) => onChange({ position: { ...element.position, x: Number(event.target.value) } })}
-          />
-        </label>
-        <label className="field">
-          Y
-          <input
-            type="number"
-            value={element.position.y}
-            onChange={(event) => onChange({ position: { ...element.position, y: Number(event.target.value) } })}
-          />
-        </label>
-        <label className="field">
-          W
-          <input
-            type="number"
-            value={element.size.width}
-            onChange={(event) => onChange({ size: { ...element.size, width: Number(event.target.value) } })}
-          />
-        </label>
-        <label className="field">
-          H
-          <input
-            type="number"
-            value={element.size.height}
-            onChange={(event) => onChange({ size: { ...element.size, height: Number(event.target.value) } })}
-          />
-        </label>
-      </div>
-      <button className="ghost" type="button" onClick={onDelete}>Delete layer</button>
-    </>
   );
 }
 
