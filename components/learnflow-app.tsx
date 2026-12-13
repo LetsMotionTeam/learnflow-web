@@ -3,7 +3,8 @@
 import { useAuthActions } from "@convex-dev/auth/react";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { anyApi } from "convex/server";
-import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { LEARNER_ORIGIN } from "@/lib/convex-url";
 import { loadTrialProjects, writeTrialProjects } from "@/lib/trial";
 import {
@@ -470,6 +471,7 @@ function Studio({
   const [zoom, setZoom] = useState(0.6);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [cardMenu, setCardMenu] = useState<string | null>(null);
+  const gearRef = useRef<HTMLButtonElement | null>(null);
   const drag = useRef<{ id: string; dx: number; dy: number } | null>(null);
   const resize = useRef<{
     id: string;
@@ -697,6 +699,7 @@ function Studio({
                   </div>
                   {element.id === selectedId ? (
                     <button
+                      ref={gearRef}
                       className="card-gear"
                       type="button"
                       title="Card settings"
@@ -706,11 +709,11 @@ function Studio({
                         setCardMenu((current) => current === element.id ? null : element.id);
                       }}
                     >
-                      Settings
+                      ···
                     </button>
                   ) : null}
                   {element.id === selectedId && cardMenu === element.id ? (
-                    <div className="card-pop" onPointerDown={(event) => event.stopPropagation()}>
+                    <AnchoredCardMenu anchor={gearRef.current}>
                       <CardInspector
                         element={element}
                         onChange={(patch) => updateElement(element.id, patch)}
@@ -721,7 +724,7 @@ function Studio({
                           setCardMenu(null);
                         }}
                       />
-                    </div>
+                    </AnchoredCardMenu>
                   ) : null}
                   {element.id === selectedId
                     ? RESIZE_HANDLES.map((handle) => (
@@ -958,6 +961,36 @@ function authParams(
     return { email, code: fields.code, newPassword: fields.password, flow: "reset-verification" };
   }
   return { email, password: fields.password, flow: "signIn" };
+}
+
+function AnchoredCardMenu({ anchor, children }: { anchor: HTMLElement | null; children: ReactNode }) {
+  const [box, setBox] = useState({ top: 80, left: 80 });
+  useEffect(() => {
+    if (!anchor) return;
+    const place = () => {
+      const rect = anchor.getBoundingClientRect();
+      const width = 260;
+      const gap = 10;
+      const roomOnRight = rect.right + gap + width <= window.innerWidth - 8;
+      const left = roomOnRight ? rect.right + gap : Math.max(8, rect.left - gap - width);
+      const top = Math.max(56, Math.min(rect.top, window.innerHeight - 160));
+      setBox({ top, left });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [anchor]);
+  if (!anchor || typeof document === "undefined") return null;
+  return createPortal(
+    <div className="card-pop" style={{ top: box.top, left: box.left }} onPointerDown={(event) => event.stopPropagation()}>
+      {children}
+    </div>,
+    document.body,
+  );
 }
 
 function authMessage(err: unknown, mode: AuthMode) {
