@@ -1,10 +1,19 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { contentRecord, type SlideElement } from "@/lib/model";
 import { libraryItem } from "@/lib/library";
 import { uploadMedia, type UploadKind } from "@/lib/media";
 
-export function CardFace({ element }: { element: SlideElement }) {
+export function CardFace({
+  element,
+  editing = false,
+  onPatch,
+}: {
+  element: SlideElement;
+  editing?: boolean;
+  onPatch?: (patch: Record<string, unknown>) => void;
+}) {
   const c = contentRecord(element.content) ?? {};
+  const edit = editing && onPatch ? onPatch : undefined;
   const title = str(c, ["title", "text", "question", "label", "frontText"]);
   const detail = str(c, ["description", "body", "caption", "hint", "author"]);
   const icon = typeof c.icon === "string" ? c.icon : libraryItem(element.type)?.icon ?? "▢";
@@ -13,10 +22,18 @@ export function CardFace({ element }: { element: SlideElement }) {
   const type = element.type;
 
   if (type === "heading") {
-    return <div className="face face-heading"><h2 style={{ color: str(c, ["color"]) || undefined }}>{title || "Heading"}</h2></div>;
+    return (
+      <div className="face face-heading">
+        <Inline as="h2" className="inline-heading" value={title || "Heading"} editing={Boolean(edit)} onChange={(text) => edit?.({ text })} style={{ color: str(c, ["color"]) || undefined, textAlign: (str(c, ["alignment"]) || "left") as "left" }} />
+      </div>
+    );
   }
   if (type === "text") {
-    return <div className="face face-text"><p style={{ color: str(c, ["color"]) || undefined }}>{title || "Text"}</p></div>;
+    return (
+      <div className="face face-text">
+        <Inline as="p" value={title || "Text"} editing={Boolean(edit)} onChange={(text) => edit?.({ text })} style={{ color: str(c, ["color"]) || undefined }} />
+      </div>
+    );
   }
   if (type === "button") {
     return (
@@ -76,21 +93,39 @@ export function CardFace({ element }: { element: SlideElement }) {
   }
   if (type === "multiple-choice" || type === "live-poll" || type === "best-explanation" || type === "shape-guess") {
     const choices = options.length ? options : items.map((item) => item.text);
+    const correct = new Set(
+      Array.isArray(c.items)
+        ? (c.items as Array<Record<string, unknown>>).flatMap((item, index) => item?.isCorrect ? [index] : [])
+        : [],
+    );
     return (
       <div className={`face face-quiz ${type}`}>
-        <strong>{str(c, ["question", "title"]) || "Question"}</strong>
-        <ol>{choices.slice(0, 5).map((choice) => <li key={choice}>{choice}</li>)}</ol>
+        <Inline as="strong" value={str(c, ["question", "title"]) || "Question"} editing={Boolean(edit)} onChange={(question) => edit?.({ question })} />
+        <ol>
+          {choices.slice(0, 5).map((choice, index) => (
+            <li key={`${index}-${choice}`} className={correct.has(index) ? "correct" : ""}>
+              <i>{String.fromCharCode(65 + index)}</i>
+              <Inline value={choice} editing={Boolean(edit)} onChange={(text) => edit && patchChoice(c, index, text, edit)} />
+              {correct.has(index) ? <em>Correct</em> : null}
+            </li>
+          ))}
+        </ol>
+        <div className="meta">
+          <span>{correct.size > 1 ? "Multi" : "Single"}</span>
+          <span>Fixed order</span>
+        </div>
       </div>
     );
   }
   if (type === "true-false") {
     return (
       <div className="face face-tf">
-        <strong>{str(c, ["question"]) || "True or false?"}</strong>
+        <Inline as="strong" value={str(c, ["question"]) || "True or false?"} editing={Boolean(edit)} onChange={(question) => edit?.({ question })} />
         <div className="tf-row">
-          <span className="yes">{str(c, ["trueLabel"]) || "True"}</span>
-          <span className="no">{str(c, ["falseLabel"]) || "False"}</span>
+          <span className={c.correctAnswer !== false ? "yes on" : "yes"}>{str(c, ["trueLabel"]) || "True"}</span>
+          <span className={c.correctAnswer === false ? "no on" : "no"}>{str(c, ["falseLabel"]) || "False"}</span>
         </div>
+        <div className="meta"><span>{c.correctAnswer === false ? "Answer: False" : "Answer: True"}</span></div>
       </div>
     );
   }
@@ -99,7 +134,10 @@ export function CardFace({ element }: { element: SlideElement }) {
       <div className={`face face-list ${type}`}>
         <strong>{str(c, ["title"]) || libraryItem(type)?.label}</strong>
         <ul>{(items.length ? items : [{ text: "Item" }]).slice(0, 6).map((item, index) => (
-          <li key={`${item.text}-${index}`}><em>{type === "accordion" || type === "process-unlock" ? "▸" : type.includes("check") ? "☐" : String(index + 1)}</em>{item.text}</li>
+          <li key={`${index}-${item.text}`}>
+            <em>{type === "accordion" || type === "process-unlock" ? "▸" : type.includes("check") ? "☐" : String(index + 1)}</em>
+            <Inline value={item.text} editing={Boolean(edit)} onChange={(text) => edit && patchChoice(c, index, text, edit)} />
+          </li>
         ))}</ul>
       </div>
     );
@@ -468,6 +506,58 @@ function rows(value: unknown): Array<{ text: string; extra?: string; icon?: stri
       icon: typeof row.icon === "string" ? row.icon : undefined,
     };
   }).filter((row) => row.text);
+}
+
+function patchChoice(c: Record<string, unknown>, index: number, text: string, set: (patch: Record<string, unknown>) => void) {
+  if (Array.isArray(c.items)) {
+    const items = (c.items as Array<Record<string, unknown>>).map((row, rowIndex) =>
+      rowIndex === index ? { ...row, text } : row,
+    );
+    set({ items, options: items.map((row) => String(row.text ?? "")) });
+    return;
+  }
+  if (Array.isArray(c.options)) {
+    set({ options: (c.options as unknown[]).map((option, rowIndex) => rowIndex === index ? text : String(option)) });
+  }
+}
+
+function Inline({
+  value,
+  editing,
+  onChange,
+  className,
+  as: Tag = "span",
+  style,
+}: {
+  value: string;
+  editing: boolean;
+  onChange?: (value: string) => void;
+  className?: string;
+  as?: "span" | "p" | "h2" | "strong" | "small";
+  style?: CSSProperties;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  const focused = useRef(false);
+  useEffect(() => {
+    const node = ref.current;
+    if (!editing || !node) return;
+    if (focused.current && document.activeElement === node) return;
+    if (node.textContent !== value) node.textContent = value;
+  }, [editing, value]);
+  if (!editing || !onChange) return <Tag className={className} style={style}>{value}</Tag>;
+  return (
+    <Tag
+      ref={ref as never}
+      className={`inline ${className ?? ""}`}
+      style={style}
+      contentEditable
+      suppressContentEditableWarning
+      onPointerDown={(event: ReactPointerEvent) => event.stopPropagation()}
+      onFocus={() => { focused.current = true; }}
+      onBlur={() => { focused.current = false; }}
+      onInput={(event) => onChange(event.currentTarget.textContent ?? "")}
+    />
+  );
 }
 
 function toColor(value: string) {

@@ -9,6 +9,7 @@ import { loadTrialProjects, writeTrialProjects } from "@/lib/trial";
 import {
   blankProject,
   canvasOf,
+  contentRecord,
   labelOf,
   parseProject,
   touch,
@@ -280,7 +281,6 @@ function Workspace({
   const [query, setQuery] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [statsId, setStatsId] = useState<string | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [templateCategory, setTemplateCategory] = useState("All");
   const [local, setLocal] = useState<ProjectFile | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
@@ -316,15 +316,6 @@ function Workspace({
   const statsProject = statsId ? projects.find((item) => item.id === statsId) ?? (local?.id === statsId ? local : null) : null;
   if (statsProject) {
     return <ResultsView project={statsProject} onBack={() => setStatsId(null)} />;
-  }
-  if (settingsOpen && local) {
-    return (
-      <ProjectSettingsView
-        project={local}
-        onChange={setLocal}
-        onBack={() => setSettingsOpen(false)}
-      />
-    );
   }
 
   const save = async (project: ProjectFile) => {
@@ -448,7 +439,6 @@ function Workspace({
         setLocal(null);
       }}
       onResults={() => setStatsId(local.id)}
-      onSettings={() => setSettingsOpen(true)}
     />
   );
 }
@@ -463,7 +453,6 @@ function Studio({
   onPublish,
   onBack,
   onResults,
-  onSettings,
 }: {
   project: ProjectFile;
   trial: boolean;
@@ -474,12 +463,13 @@ function Studio({
   onPublish: () => void;
   onBack: () => void;
   onResults: () => void;
-  onSettings: () => void;
 }) {
   const [slideIndex, setSlideIndex] = useState(0);
   const [tool, setTool] = useState<ToolId>("select");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(0.6);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [cardMenu, setCardMenu] = useState<string | null>(null);
   const drag = useRef<{ id: string; dx: number; dy: number } | null>(null);
   const resize = useRef<{
     id: string;
@@ -586,7 +576,7 @@ function Studio({
         <span className="status">{Math.round(zoom * 100)}%</span>
         <button className="ghost" type="button" onClick={() => setZoom((value) => Math.min(1.6, value + 0.1))}>+</button>
         <button className="ghost" type="button" onClick={onSave}>Save</button>
-        <button className="ghost" type="button" onClick={onSettings}>Settings</button>
+        <button className="ghost" type="button" onClick={() => setSettingsOpen((open) => !open)}>Settings</button>
         <button className="ghost" type="button" onClick={onResults}>Results</button>
         <button className="solid" type="button" onClick={onPublish}>Publish</button>
       </header>
@@ -617,28 +607,6 @@ function Studio({
             ))}
           </div>
           <div className="library-foot">
-          <div className="side-head">Slides</div>
-          <div className="slides">
-            {project.slides.map((item, index) => (
-              <button
-                key={item.id}
-                className={index === slideIndex ? "slide-row active" : "slide-row"}
-                type="button"
-                onClick={() => {
-                  setSlideIndex(index);
-                  setSelectedId(null);
-                }}
-              >
-                <strong>{item.title || `Slide ${index + 1}`}</strong>
-                <small>{item.elements.length} layers</small>
-              </button>
-            ))}
-          </div>
-          <div className="row-actions">
-            <button className="ghost" type="button" onClick={addSlide}>Add</button>
-            <button className="ghost" type="button" onClick={duplicateSlide}>Duplicate</button>
-            <button className="ghost" type="button" onClick={removeSlide} disabled={project.slides.length < 2}>Delete</button>
-          </div>
           <div className="side-head">Layers</div>
           <div className="layers">
             {(slide?.elements ?? []).map((element) => (
@@ -655,6 +623,7 @@ function Studio({
           </div>
           </div>
         </aside>
+        <div className="stage">
         <div className="canvas-wrap">
           {slide ? (
             <div
@@ -679,7 +648,8 @@ function Studio({
                     height: element.size.height * zoom,
                   }}
                   onPointerDown={(event) => {
-                    if ((event.target as HTMLElement).closest(".handle")) return;
+                    const target = event.target as HTMLElement;
+                    if (target.closest(".handle, .inline, .card-gear, .card-pop")) return;
                     event.stopPropagation();
                     setSelectedId(element.id);
                     setTool("select");
@@ -719,8 +689,40 @@ function Studio({
                       color: element.style?.color || "#111827",
                     }}
                   >
-                    <CardFace element={element} />
+                    <CardFace
+                      element={element}
+                      editing={element.id === selectedId}
+                      onPatch={(patch) => updateElement(element.id, { content: { ...(contentRecord(element.content) ?? {}), ...patch } })}
+                    />
                   </div>
+                  {element.id === selectedId ? (
+                    <button
+                      className="card-gear"
+                      type="button"
+                      title="Card settings"
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setCardMenu((current) => current === element.id ? null : element.id);
+                      }}
+                    >
+                      Settings
+                    </button>
+                  ) : null}
+                  {element.id === selectedId && cardMenu === element.id ? (
+                    <div className="card-pop" onPointerDown={(event) => event.stopPropagation()}>
+                      <CardInspector
+                        element={element}
+                        onChange={(patch) => updateElement(element.id, patch)}
+                        onDelete={() => {
+                          if (!slide) return;
+                          updateSlide({ elements: slide.elements.filter((item) => item.id !== element.id) });
+                          setSelectedId(null);
+                          setCardMenu(null);
+                        }}
+                      />
+                    </div>
+                  ) : null}
                   {element.id === selectedId
                     ? RESIZE_HANDLES.map((handle) => (
                         <span
@@ -766,6 +768,62 @@ function Studio({
             </div>
           ) : null}
         </div>
+        <div className="page-strip" aria-label="Pages">
+          {project.slides.map((item, index) => {
+            const page = canvasOf(item);
+            const scale = 112 / page.width;
+            return (
+              <button
+                key={item.id}
+                className={index === slideIndex ? "page-card on" : "page-card"}
+                type="button"
+                onClick={() => {
+                  setSlideIndex(index);
+                  setSelectedId(null);
+                  setCardMenu(null);
+                }}
+              >
+                <span
+                  className="page-preview"
+                  style={{ width: page.width * scale, height: page.height * scale }}
+                >
+                  <span
+                    className="page-scale"
+                    style={{
+                      width: page.width,
+                      height: page.height,
+                      transform: `scale(${scale})`,
+                      background: item.backgroundColor || "#ffffff",
+                      backgroundImage: item.backgroundImage ? `url(${item.backgroundImage})` : undefined,
+                    }}
+                  >
+                    {item.elements.slice(0, 8).map((element) => (
+                      <span
+                        key={element.id}
+                        className="page-layer"
+                        style={{
+                          left: element.position.x,
+                          top: element.position.y,
+                          width: element.size.width,
+                          height: element.size.height,
+                        }}
+                      >
+                        <CardFace element={element} />
+                      </span>
+                    ))}
+                  </span>
+                </span>
+                <span className="page-label">{index + 1}</span>
+              </button>
+            );
+          })}
+          <div className="page-tools">
+            <button className="ghost" type="button" onClick={addSlide}>Add page</button>
+            <button className="ghost" type="button" onClick={duplicateSlide}>Duplicate</button>
+            <button className="ghost" type="button" onClick={removeSlide} disabled={project.slides.length < 2}>Delete</button>
+          </div>
+        </div>
+        </div>
         <aside className="inspector">
           <div className="inspector-head">{selected ? selected.type : "Canvas"}</div>
           <div className="inspector-body">
@@ -800,6 +858,14 @@ function Studio({
           </div>
         </aside>
       </div>
+      {settingsOpen ? (
+        <div className="flyout-root">
+          <button className="flyout-backdrop" type="button" aria-label="Close settings" onClick={() => setSettingsOpen(false)} />
+          <aside className="flyout" aria-label="Project settings">
+            <ProjectSettingsView project={project} onChange={onChange} onBack={() => setSettingsOpen(false)} />
+          </aside>
+        </div>
+      ) : null}
     </div>
   );
 }
