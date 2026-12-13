@@ -4,7 +4,7 @@ COPY package.json package-lock.json ./
 RUN npm install
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
-ENV NEXT_PUBLIC_CONVEX_URL=https://shocking-zebra-49.convex.cloud
+ENV NEXT_PUBLIC_CONVEX_URL=https://usable-crab-5.convex.cloud
 ENV NEXT_PUBLIC_LEARNER_ORIGIN=https://learnflow.letsmotion.net
 RUN npm run build
 
