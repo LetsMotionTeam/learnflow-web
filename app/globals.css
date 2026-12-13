@@ -217,7 +217,7 @@ button:disabled { cursor: default; opacity: 0.55; }
 .face-quiz li.correct { border-color: #86efac; background: #f0fdf4; }
 .face .meta { display: flex; gap: 6px; margin-top: auto; padding-top: 8px; }
 .face .meta span { font-size: 11px; color: #64748b; background: #f1f5f9; border-radius: 99px; padding: 2px 8px; }
-.inline { outline: none; cursor: text; min-width: 1em; }
+.inline { outline: none; cursor: text; min-width: 1em; user-select: text; -webkit-user-select: text; flex: 1; }
 .inline-heading { font-size: 32px; line-height: 1.15; font-weight: 750; }
 .face-tf .tf-row, .face-branch .tf-row { display: flex; gap: 8px; margin-top: auto; }
 .face-tf .tf-row span, .face-branch .tf-row span { flex: 1; text-align: center; border-radius: 10px; padding: 10px 8px; font-weight: 650; }
@@ -245,8 +245,14 @@ button:disabled { cursor: default; opacity: 0.55; }
 .face-grid .pips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
 .face-grid .pips span { display: flex; flex-direction: column; align-items: center; gap: 4px; opacity: 0.4; }
 .face-grid .pips .on { opacity: 1; }
-.face-spin { align-items: center; justify-content: center; background: #fdf4ff; }
-.face-spin .wheel { width: 88px; height: 88px; border-radius: 99px; display: grid; place-items: center; background: conic-gradient(#a855f7, #22c55e, #f59e0b, #ef4444, #a855f7); font-size: 28px; margin-bottom: 8px; }
+.face-spin, .face-slots { align-items: center; justify-content: center; gap: 8px; background: #fff; }
+.spin-wheel { position: relative; width: min(78%, 168px); aspect-ratio: 1; border-radius: 50%; box-shadow: 0 0 0 3px #fff, 0 0 0 5px #e9d5ff; }
+.spin-pointer { position: absolute; left: 50%; top: -2px; z-index: 2; width: 0; height: 0; transform: translateX(-50%); border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 12px solid #111827; }
+.spin-spoke { position: absolute; left: 50%; top: 0; width: 2px; height: 50%; margin-left: -1px; background: #fff; transform-origin: center bottom; }
+.spin-label { position: absolute; left: 50%; top: 50%; width: 46px; margin-left: -23px; margin-top: -7px; color: #fff; font-size: 8px; font-weight: 700; line-height: 1.15; text-align: center; text-shadow: 0 1px 1px rgba(0,0,0,.35); }
+.spin-hub { position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #e9d5ff; }
+.face-slots .reels { display: flex; gap: 6px; }
+.face-slots .reels span { width: 42px; height: 52px; display: grid; place-items: center; border: 2px solid #e9d5ff; border-radius: 8px; background: #faf5ff; font-size: 22px; }
 .face-pairs .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .face-pairs li { background: #eff6ff; border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; list-style: none; }
 .face-pairs ul { margin: 0; padding: 0; }

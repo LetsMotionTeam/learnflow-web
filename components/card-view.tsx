@@ -103,7 +103,7 @@ export function CardFace({
         <Inline as="strong" value={str(c, ["question", "title"]) || "Question"} editing={Boolean(edit)} onChange={(question) => edit?.({ question })} />
         <ol>
           {choices.slice(0, 5).map((choice, index) => (
-            <li key={`${index}-${choice}`} className={correct.has(index) ? "correct" : ""}>
+            <li key={index} className={correct.has(index) ? "correct" : ""}>
               <i>{String.fromCharCode(65 + index)}</i>
               <Inline value={choice} editing={Boolean(edit)} onChange={(text) => edit && patchChoice(c, index, text, edit)} />
               {correct.has(index) ? <em>Correct</em> : null}
@@ -134,7 +134,7 @@ export function CardFace({
       <div className={`face face-list ${type}`}>
         <strong>{str(c, ["title"]) || libraryItem(type)?.label}</strong>
         <ul>{(items.length ? items : [{ text: "Item" }]).slice(0, 6).map((item, index) => (
-          <li key={`${index}-${item.text}`}>
+          <li key={index}>
             <em>{type === "accordion" || type === "process-unlock" ? "▸" : type.includes("check") ? "☐" : String(index + 1)}</em>
             <Inline value={item.text} editing={Boolean(edit)} onChange={(text) => edit && patchChoice(c, index, text, edit)} />
           </li>
@@ -207,11 +207,20 @@ export function CardFace({
       </div>
     );
   }
-  if (type === "lucky-spin" || type === "triple-slots") {
+  if (type === "lucky-spin") {
+    const labels = (items.length ? items.map((item) => item.text) : ["+10 XP", "Hint", "Extra retry", "Shout-out"]).slice(0, 8);
     return (
       <div className="face face-spin">
-        <div className="wheel">{type === "triple-slots" ? "🍒 7️⃣ 🍀" : "🎡"}</div>
-        <strong>{title || "Spin"}</strong>
+        <SpinWheel labels={labels} />
+        <strong>{title || "Bonus wheel"}</strong>
+      </div>
+    );
+  }
+  if (type === "triple-slots") {
+    return (
+      <div className="face face-slots">
+        <div className="reels"><span>🍒</span><span>7️⃣</span><span>🍀</span></div>
+        <strong>{title || "Slots"}</strong>
       </div>
     );
   }
@@ -491,7 +500,11 @@ function num(record: Record<string, unknown>, keys: string[], fallback: number) 
 
 function strings(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
-  return value.map((item) => typeof item === "string" ? item : "").filter(Boolean);
+  return value.flatMap((item) => {
+    if (typeof item === "string") return [item];
+    if (item && typeof item === "object" && "text" in item) return [String((item as { text?: unknown }).text ?? "")];
+    return [];
+  });
 }
 
 function rows(value: unknown): Array<{ text: string; extra?: string; icon?: string }> {
@@ -505,7 +518,38 @@ function rows(value: unknown): Array<{ text: string; extra?: string; icon?: stri
       extra: row.score != null ? String(row.score) : row.content != null ? String(row.content) : row.earned != null ? String(row.earned) : row.isCorrect != null ? String(row.isCorrect) : undefined,
       icon: typeof row.icon === "string" ? row.icon : undefined,
     };
-  }).filter((row) => row.text);
+  });
+}
+
+const SPIN_COLORS = ["#7c3aed", "#16a34a", "#d97706", "#dc2626", "#2563eb", "#db2777", "#0891b2", "#65a30d"];
+
+function SpinWheel({ labels }: { labels: string[] }) {
+  const slices = labels.length >= 2 ? labels : ["+10 XP", "Hint", "Extra retry", "Shout-out"];
+  const slice = 360 / slices.length;
+  const gradient = slices
+    .map((label, index) => `${SPIN_COLORS[index % SPIN_COLORS.length]} ${index * slice}deg ${(index + 1) * slice}deg`)
+    .join(", ");
+  return (
+    <div className="spin-wheel" style={{ background: `conic-gradient(${gradient})` }}>
+      <span className="spin-pointer" />
+      {slices.map((_, index) => (
+        <span key={`spoke-${index}`} className="spin-spoke" style={{ transform: `rotate(${index * slice}deg)` }} />
+      ))}
+      {slices.map((label, index) => {
+        const mid = index * slice + slice / 2;
+        return (
+          <span
+            key={`label-${index}`}
+            className="spin-label"
+            style={{ transform: `rotate(${mid}deg) translateY(-46px) rotate(${-mid}deg)` }}
+          >
+            {label}
+          </span>
+        );
+      })}
+      <span className="spin-hub" />
+    </div>
+  );
 }
 
 function patchChoice(c: Record<string, unknown>, index: number, text: string, set: (patch: Record<string, unknown>) => void) {
@@ -553,9 +597,13 @@ function Inline({
       contentEditable
       suppressContentEditableWarning
       onPointerDown={(event: ReactPointerEvent) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === "Enter") event.preventDefault();
+      }}
       onFocus={() => { focused.current = true; }}
       onBlur={() => { focused.current = false; }}
-      onInput={(event) => onChange(event.currentTarget.textContent ?? "")}
+      onInput={(event) => onChange((event.currentTarget.textContent ?? "").replace(/\n/g, ""))}
     />
   );
 }
