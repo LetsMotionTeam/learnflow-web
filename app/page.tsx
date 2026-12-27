@@ -41,6 +41,12 @@ const jsonLd = {
         unitText: "MONTH",
       },
     },
+    {
+      "@type": "Offer",
+      name: "Schools & Training Centers",
+      url: `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent("LearnFlow — Special Offer for Schools & Training Centers")}`,
+      description: "Special offer for K–12 schools, universities, and training centers. Email to talk about a tailored setup.",
+    },
   ],
   publisher: {
     "@type": "Organization",

@@ -5,7 +5,7 @@ import { MEMBERSHIP_TERMS, MEMBERSHIP_URL, pageMetadata } from "@/lib/site";
 
 export const metadata = pageMetadata({
   title: "Pricing — LearnFlow",
-  description: `Free: ${FREE_LINKS.lesson} lesson links, ${FREE_LINKS.exam} exam links, and ${FREE_LINKS.training} training links, no card. Membership is $10 a month on Gumroad. Longer terms use the same monthly rate.`,
+  description: `Free: ${FREE_LINKS.lesson} lesson links, ${FREE_LINKS.exam} exam links, and ${FREE_LINKS.training} training links, no card. Membership is $10 a month on Gumroad. Longer terms use the same monthly rate. Schools, universities, and training centers can email for a special offer.`,
   path: "/pricing",
 });
 
@@ -18,6 +18,7 @@ export default function PricingPage() {
         <p className="site-lead">
           A free account publishes {FREE_LINKS.lesson} lesson links, {FREE_LINKS.exam} exam links, and {FREE_LINKS.training} training links, and keeps a results page for each one.
           There is no card. Membership is $10 a month, checked in the studio with a Gumroad license key, when you want to publish past that.
+          Schools, universities, and training centers can email us for a special offer.
         </p>
         <PlanCards />
         <h2 className="site-follow">The paid terms</h2>

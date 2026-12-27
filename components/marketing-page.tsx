@@ -108,6 +108,7 @@ export function MarketingPage() {
         <p className="site-lead">
           A free account can publish {FREE_LINKS.lesson} lessons, {FREE_LINKS.exam} exams, and {FREE_LINKS.training} trainings, and keeps the results for those links.
           Membership is $10 a month on Gumroad when you need to publish more. Longer terms are the same rate. A year is $120.
+          Schools, universities, and training centers can email us for a special offer.
         </p>
         <PlanCards />
         <p className="site-compat site-follow">
